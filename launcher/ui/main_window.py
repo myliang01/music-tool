@@ -1,4 +1,5 @@
 """启动器主窗口：后台守护 + 授权中心 + 额度耗尽处理 + 可见的更新流程"""
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,7 +9,7 @@ from PyQt6.QtGui import QAction, QDesktopServices, QIcon, QPixmap, QPainter, QCo
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QTextEdit, QGroupBox, QMessageBox, QDialog, QSystemTrayIcon,
-    QMenu,
+    QMenu, QProgressDialog,
 )
 
 from core import license as lic
@@ -80,18 +81,24 @@ class UpdateWorker(QThread):
 
 class DownloadWorker(QThread):
     progress = pyqtSignal(int)
+    detail = pyqtSignal(str)
     done = pyqtSignal(object)
 
     def __init__(self, info, parent=None):
         super().__init__(parent)
         self.info = info
+        self.cancelled = False
 
     def run(self):
         try:
             path = updater.download_update(
-                self.info, str(APP_DIR / "updates"), progress=self.progress.emit)
+                self.info, str(APP_DIR / "updates"),
+                progress=self.progress.emit,
+                detail=self.detail.emit,
+                should_cancel=lambda: self.cancelled)
             self.done.emit(path)
-        except Exception:
+        except Exception as exc:
+            guard.log(f"下载线程异常：{type(exc).__name__} {exc}")
             self.done.emit(None)
 
 
@@ -303,7 +310,7 @@ class MainWindow(QMainWindow):
         btn_launch.setStyleSheet(
             "background:#2563eb;color:white;font-size:14px;font-weight:700;padding:9px;")
         btn_launch.clicked.connect(self.start_engine)
-        btn_check = QPushButton("检查更新")
+        btn_check = QPushButton("检查 / 下载更新")
         btn_check.clicked.connect(lambda: self._check_update(manual=True))
         btn_news = QPushButton("音乐资讯")
         btn_news.setStyleSheet(
@@ -347,7 +354,7 @@ class MainWindow(QMainWindow):
         self._tray_pet_action = act_pet
         act_news = QAction("音乐资讯（歌手/新歌/抖音热歌）", menu)
         act_news.triggered.connect(self.show_music_panel)
-        act_update = QAction("检查更新", menu)
+        act_update = QAction("检查更新 / 下载安装新版本", menu)
         act_update.triggered.connect(lambda: self._check_update(manual=True))
         act_quit = QAction("退出", menu)
         act_quit.triggered.connect(self.quit_app)
@@ -556,31 +563,74 @@ class MainWindow(QMainWindow):
             return
 
         self._update_info = info
+        self.show()  # 启动器平时隐藏，先显示窗口，保证更新对话框可见
+        self.raise_()
         ver = info.get("version", "")
         notes = info.get("notes", "")
+        size_mb = (int(info.get("size") or 0) // (1024 * 1024)) or "约 55"
         ret = QMessageBox.information(
             self, f"发现新版本 v{ver}",
-            f"{notes}\n\n点击「下载更新包」将安装包保存到电脑，"
-            "随后解压覆盖安装即可。",
+            f"{notes}\n\n安装包大小约 {size_mb} MB，下载完成后可一键自动安装。"
+            "授权、额度记录和已下载歌曲都会保留。\n\n现在下载并安装吗？",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Ok)
         if ret == QMessageBox.StandardButton.Ok:
             self._download_update(info)
 
     def _download_update(self, info):
-        self.log_line("正在下载更新包…")
+        self.show()  # 确保进度和结果对话框可见（启动器平时在托盘后台）
+        self.raise_()
+        self.log_line("正在下载更新包（自动选择最快下载源）…")
+        self._dl_dialog = QProgressDialog("正在准备下载…", "取消", 0, 100, self)
+        self._dl_dialog.setWindowTitle("下载更新")
+        self._dl_dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        self._dl_dialog.setMinimumDuration(0)
+        self._dl_dialog.setValue(0)
         self._dl_worker = DownloadWorker(info, self)
+        self._dl_worker.progress.connect(self._dl_dialog.setValue)
+        self._dl_worker.detail.connect(self._dl_dialog.setLabelText)
+        self._dl_worker.detail.connect(self.log_line)
         self._dl_worker.done.connect(self._on_downloaded)
+        self._dl_dialog.canceled.connect(self._cancel_download)
         self._dl_worker.start()
 
+    def _cancel_download(self):
+        if getattr(self, "_dl_worker", None):
+            self._dl_worker.cancelled = True
+            self.log_line("已请求取消下载。")
+
     def _on_downloaded(self, path):
+        dlg = getattr(self, "_dl_dialog", None)
+        if dlg is not None:
+            dlg.close()
+            dlg.deleteLater()
+            self._dl_dialog = None
         if not path:
-            QMessageBox.warning(self, "下载失败", "所有下载源均失败，请稍后重试或联系作者。")
+            QMessageBox.warning(
+                self, "下载失败",
+                "所有下载源均失败。\n" + (updater.LAST_ERROR or "请检查网络后重试。") +
+                "\n\n也可稍后从托盘菜单重新检查更新。")
+            self.log_line("更新包下载失败：" + (updater.LAST_ERROR or "未知原因"))
             return
-        QMessageBox.information(
-            self, "下载完成",
-            f"安装包已保存：\n{path}\n\n请解压后覆盖安装，原有授权与额度会保留。")
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+        ret = QMessageBox.question(
+            self, "更新包已下载",
+            f"安装包已保存到：\n{path}\n\n"
+            "现在一键安装？安装时软件会退出，完成后自动打开新版本。\n"
+            "授权码、额度记录和已下载歌曲都会保留。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes)
+        if ret == QMessageBox.StandardButton.Yes:
+            try:
+                updater.install_package(path, APP_DIR, pid=os.getpid())
+                self.log_line("正在安装更新，软件即将退出并自动重启…")
+                QMessageBox.information(
+                    self, "正在安装更新",
+                    "软件即将退出，安装完成后会自动打开新版本。请稍候。")
+                QTimer.singleShot(600, self.quit_app)
+            except Exception as exc:
+                QMessageBox.warning(self, "安装失败", f"{exc}\n安装包已保留，可手动解压覆盖。")
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
     # ---------- 桌面宠物 ----------
 

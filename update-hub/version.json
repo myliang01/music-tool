@@ -1,10 +1,12 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "released": "2026-12-05",
-  "notes": "悬浮歌词升级为可自由调整的歌词舞台：拖动工具条可将歌词移动到任意位置，右下角手柄可调整歌词框大小，支持横版/竖版一键切换，歌词文字随框的尺寸与形态实时自适应；位置/尺寸/形态/字号自动保存。",
-  "package": "music-tool-v1.6.0.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.6.0/music-tool-v1.6.0.zip",
+  "notes": "软件内更新下载修复：自动测速选择最快下载源、支持断点续传与实时进度、下载完成后可一键自动安装并重启，授权与下载记录保留。",
+  "package": "music-tool-v1.7.0.zip",
+  "size": 55830444,
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.6.0/music-tool-v1.6.0.zip"
+    "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip"
   ]
 }
