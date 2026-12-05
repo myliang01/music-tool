@@ -121,18 +121,21 @@
     }
 
     function writeClipboard(text) {
-      if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
-        try { root.navigator.clipboard.writeText(text); return; } catch (e) {}
-      }
+      /* 优先 execCommand('copy')：在用户手势内执行，不会触发 WebView2 权限弹窗 */
       try {
         var ta = doc.createElement('textarea');
         ta.value = text;
         ta.setAttribute('style', 'position:fixed;opacity:0;left:-9999px');
         doc.body.appendChild(ta);
+        ta.focus();
         ta.select();
-        doc.execCommand('copy');
+        var ok = doc.execCommand('copy');
         doc.body.removeChild(ta);
+        if (ok) return;
       } catch (e) {}
+      if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
+        try { root.navigator.clipboard.writeText(text); } catch (e2) {}
+      }
     }
 
     function insertText(input, text) {
@@ -154,33 +157,37 @@
       } catch (e) {}
     }
 
+    /* WebView2 的 navigator.clipboard.readText() 会弹出「允许访问剪贴板」
+       权限框，体验很差；这里改用 paste 事件缓存 + 用户手势 execCommand，
+       彻底不调用 Clipboard API 的读取接口。 */
+    var lastPastedText = '';
+    doc.addEventListener('paste', function (e) {
+      try {
+        var d = e.clipboardData || root.clipboardData;
+        if (d && d.getData) lastPastedText = d.getData('text/plain') || '';
+      } catch (err) {}
+    }, true);
+
     function readClipboard(callback) {
-      if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.readText) {
-        root.navigator.clipboard.readText().then(function (t) {
-          callback(t || '');
-        }).catch(function () {
-          fallbackPaste(callback);
-        });
-      } else {
-        fallbackPaste(callback);
+      if (lastPastedText) {
+        var text = lastPastedText;
+        lastPastedText = '';
+        callback(text);
+        return;
       }
+      fallbackPaste(callback);
     }
 
     function fallbackPaste(callback) {
-      /* 最后兜底：临时 textarea + execCommand('paste')（多数内核已禁用，失败则提示快捷键） */
-      try {
-        var ta = doc.createElement('textarea');
-        ta.setAttribute('style', 'position:fixed;opacity:0;left:-9999px');
-        doc.body.appendChild(ta);
-        ta.focus();
-        var ok = doc.execCommand('paste');
-        doc.body.removeChild(ta);
-        if (ok) { callback(ta.value || ''); return; }
-      } catch (e) {}
+      /* 用户手势内 execCommand('paste') 直接粘贴到当前焦点输入框，不弹权限框 */
       if (targetInput) {
-        try { targetInput.focus(); } catch (e2) {}
+        try { targetInput.focus(); } catch (e0) {}
       }
-      showTip('请使用 Ctrl+V 粘贴');
+      try {
+        var ok = doc.execCommand('paste');
+        if (ok) return;  // 内容已进入输入框，无需回调插入
+      } catch (e) {}
+      showTip('请按 Ctrl+V 粘贴');
     }
 
     function showTip(text) {
@@ -268,10 +275,13 @@
   var lyricBox = null;       // #karaoke-lyrics
   var toolbar = null;
   var resizeGrip = null;
+  var restoreHandle = null;
   var styleTag = null;
   var cfg = loadCfg();
   var syncTimer = 0;
   var ro = null;
+  var mo = null;
+  var collapsed = false;   // 工具条收起态：只留一个 ⠿ 小把手，随时可重新展开
 
   function defaults() {
     return { enabled: false, left: null, top: null, width: 720, height: 150,
@@ -298,6 +308,8 @@
     styleTag = doc.createElement('style');
     styleTag.id = '__lc_lyric_stage_style__';
     styleTag.textContent = [
+      /* 允许直接在歌词框上拖动（APlayer 默认 pointer-events:none 会让鼠标穿透） */
+      '.aplayer-lrc{pointer-events:auto !important;}',
       '.__lc-stage-toolbar{position:fixed;z-index:2147483646;display:flex;gap:2px;align-items:center;',
       'padding:3px 5px;background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.18);',
       'border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.28);user-select:none;',
@@ -373,12 +385,13 @@
       clearFixed(stage);
       doc.body.classList.remove('lc-lyric-vertical');
       if (lyricBox) lyricBox.style.removeProperty('--lyric-font-size');
-      hideToolbar();
-      return;
+    } else {
+      setFixed(stage, cfg.left, cfg.top, cfg.width, cfg.height);
+      doc.body.classList.toggle('lc-lyric-vertical', !!cfg.vertical);
+      updateFontSize();
     }
-    setFixed(stage, cfg.left, cfg.top, cfg.width, cfg.height);
-    doc.body.classList.toggle('lc-lyric-vertical', !!cfg.vertical);
-    updateFontSize();
+    /* 关键：无论是否启用自定义定位，工具条和缩放手柄都必须可见，
+       否则用户根本找不到可以拖动/调整的入口。 */
     positionToolbar();
   }
 
@@ -414,27 +427,48 @@
     }
   }
 
+  function stageRect() {
+    if (!stage) return { left: 0, top: 0, width: cfg.width, height: cfg.height };
+    try {
+      var r = stage.getBoundingClientRect();
+      if (r && (r.width || r.height)) {
+        return { left: r.left, top: r.top, width: r.width || cfg.width,
+                 height: r.height || cfg.height };
+      }
+    } catch (e) {}
+    return { left: cfg.left || 0, top: cfg.top || 0,
+             width: cfg.width, height: cfg.height };
+  }
+
   function positionToolbar() {
-    if (!toolbar || !stage || !cfg.enabled || cfg.left == null) return;
-    toolbar.style.display = 'flex';
-    toolbar.style.left = Math.round(cfg.left) + 'px';
-    toolbar.style.top = Math.max(0, Math.round(cfg.top) - 30) + 'px';
+    if (!toolbar || !stage) return;
+    var r = stageRect();
+    var left = (cfg.enabled && cfg.left != null) ? cfg.left : r.left;
+    var top = (cfg.enabled && cfg.top != null) ? cfg.top : r.top;
+    var width = (cfg.enabled && cfg.width) ? cfg.width : r.width;
+    var height = (cfg.enabled && cfg.height) ? cfg.height : r.height;
+    toolbar.style.display = collapsed ? 'none' : 'flex';
+    toolbar.style.left = Math.max(0, Math.round(left)) + 'px';
+    toolbar.style.top = Math.max(0, Math.round(top) - 30) + 'px';
     if (resizeGrip) {
-      resizeGrip.style.display = 'block';
-      resizeGrip.style.left = Math.round(cfg.left + cfg.width - 18) + 'px';
-      resizeGrip.style.top = Math.round(cfg.top + cfg.height - 18) + 'px';
+      resizeGrip.style.display = (collapsed || !cfg.enabled) ? 'none' : 'block';
+      resizeGrip.style.left = Math.max(0, Math.round(left + width - 18)) + 'px';
+      resizeGrip.style.top = Math.max(0, Math.round(top + height - 18)) + 'px';
+    }
+    if (restoreHandle) {
+      var showRestore = collapsed;
+      restoreHandle.style.display = showRestore ? 'flex' : 'none';
+      restoreHandle.style.left = Math.max(0, Math.round(left)) + 'px';
+      restoreHandle.style.top = Math.max(0, Math.round(top) - 30) + 'px';
     }
   }
-  function hideToolbar() {
-    if (toolbar) toolbar.style.display = 'none';
-    if (resizeGrip) resizeGrip.style.display = 'none';
-  }
+  function hideToolbar() { /* 保留兼容：不再真正隐藏全部控件 */ collapsed = true; positionToolbar(); }
 
   function captureCurrentAsCfg() {
     /* 首次交互时，以当前舞台实际位置为起点，避免跳变 */
     if (!stage) return;
-    if (cfg.left == null || cfg.top == null) {
-      var r = stage.getBoundingClientRect();
+    if (cfg.left == null || cfg.top == null || !cfg.enabled) {
+      var r = stageRect();
       cfg.left = r.left; cfg.top = r.top;
       cfg.width = r.width || cfg.width;
       cfg.height = r.height || cfg.height;
@@ -521,7 +555,29 @@
       cfg.vertical = false; cfg.fontScale = 1;
       saveCfg(); applyCfg();
     });
-    btn('\u2715', '收起工具条', function () { hideToolbar(); });
+    btn('\u2715', '收起工具条（点 ⠿ 可展开）', function () {
+      collapsed = true;
+      positionToolbar();
+    });
+
+    /* 收起后的常驻小把手，避免工具条再也找不回来 */
+    restoreHandle = doc.createElement('div');
+    restoreHandle.className = '__lc-stage-restore';
+    restoreHandle.textContent = '⠿';
+    restoreHandle.title = '展开歌词工具条';
+    restoreHandle.setAttribute('style', [
+      'position:fixed', 'z-index:2147483646', 'display:none',
+      'width:30px', 'height:24px', 'align-items:center', 'justify-content:center',
+      'background:rgba(15,23,42,.82)', 'border:1px solid rgba(255,255,255,.18)',
+      'border-radius:8px', 'color:#fff', 'font:14px/1 sans-serif', 'cursor:pointer',
+      'user-select:none', 'box-shadow:0 3px 10px rgba(0,0,0,.3)'
+    ].join(';'));
+    restoreHandle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      collapsed = false;
+      positionToolbar();
+    });
+    (doc.body || doc.documentElement).appendChild(restoreHandle);
 
     (doc.body || doc.documentElement).appendChild(toolbar);
 
@@ -534,23 +590,61 @@
       cfg.height = Math.max(80, s.height + dy);
       applyCfg();
     });
-  }
 
-  function syncPosition() {
-    if (!stage) return;
-    if (cfg.enabled && cfg.left != null) {
-      positionToolbar();
-    } else {
-      hideToolbar();
+    /* 歌词框本体也可直接拖动：不必先找到工具条 */
+    if (stage && stage.__lcDirectDrag !== true) {
+      stage.__lcDirectDrag = true;
+      makeDrag(stage, function (dx, dy, s) {
+        cfg.left = s.left + dx;
+        cfg.top = s.top + dy;
+        applyCfg();
+      });
     }
   }
 
+  function syncPosition() {
+    /* 舞台被 APlayer 重建时重新绑定，工具条位置随舞台更新 */
+    if (!stage || !doc.contains || !doc.contains(stage)) {
+      stage = null;
+      init();
+      return;
+    }
+    positionToolbar();
+  }
+
+  function watchDom() {
+    if (mo || !root.MutationObserver) return;
+    try {
+      mo = new root.MutationObserver(function () {
+        if (!stage || !doc.contains(stage)) { stage = null; init(); }
+        else if (!lyricBox || !doc.contains(lyricBox)) {
+          lyricBox = doc.querySelector('#karaoke-lyrics') ||
+                     doc.querySelector('.karaoke-lyrics') || stage;
+          applyCfg();
+        } else positionToolbar();
+      });
+      mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
   function init() {
+    var oldStage = stage;
     stage = findStage();
     if (!stage) return false;
     lyricBox = doc.querySelector('#karaoke-lyrics') || doc.querySelector('.karaoke-lyrics') || stage;
     injectStyle();
     buildToolbar();
+    if (oldStage !== stage) {
+      /* buildToolbar 里的直接拖拽绑到首次找到的舞台；重建后补绑 */
+      if (stage.__lcDirectDrag !== true) {
+        stage.__lcDirectDrag = true;
+        makeDrag(stage, function (dx, dy, s) {
+          cfg.left = s.left + dx;
+          cfg.top = s.top + dy;
+          applyCfg();
+        });
+      }
+    }
     applyCfg();
     if (!syncTimer) syncTimer = root.setInterval(syncPosition, 400);
     if (!ro && root.ResizeObserver) {
@@ -559,6 +653,7 @@
         ro.observe(stage);
       } catch (e) {}
     }
+    watchDom();
     root.__lcLyricStageReady = true;
     return true;
   }
@@ -571,11 +666,14 @@
   function isDocReady() {
     return document && (document.readyState === 'interactive' || document.readyState === 'complete');
   }
-  function onReady() { boot(40); }
+  function onReady() { boot(120); }
+  /* 监听必须先于首次 init：歌词容器可能是播放时才动态插入的 */
+  watchDom();
   if (isDocReady()) onReady();
   else doc.addEventListener('DOMContentLoaded', onReady);
-  /* APlayer/歌词容器可能在 DOMContentLoaded 之后动态创建，做一次延迟兜底 */
+  /* APlayer/歌词容器可能在 DOMContentLoaded 之后动态创建，做延迟兜底 */
   root.setTimeout(onReady, 1500);
+  root.setTimeout(onReady, 5000);
 
   /* 暴露调试接口 */
   root.LyricStage = {
