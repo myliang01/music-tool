@@ -1,12 +1,12 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "released": "2026-12-06",
-  "notes": "品牌标题前的音符替换为专业版圆形 LOGO（整图内切圆、保留全部元素与文字）；『本地歌单』与『本地音乐』合并为一个按钮，点击弹出菜单选择，两项功能完整保留。",
-  "package": "music-tool-v1.8.0.zip",
-  "size": 55917226,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip",
+  "notes": "榜单封面美化：保留网易云官方封面，叠加光影质感与精致描边、悬停放大动效；按榜单名叠加贴切图标徽章（飙升↑、热歌🔥、新歌✨、原创🖊、古典♪、电音⚡、说唱🎤等）。",
+  "package": "music-tool-v1.8.1.zip",
+  "size": 55916017,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip"
   ]
 }

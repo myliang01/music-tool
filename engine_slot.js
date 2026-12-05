@@ -1001,8 +1001,20 @@
       'padding:8px;background:#fff;border:2px solid transparent;border-radius:12px;transition:transform .12s,border-color .12s,background .12s}',
       '#' + BLOCK_ID + ' .lc-ch-card:hover{transform:translateY(-2px);background:var(--primary-faint,#ecfdf5)}',
       '#' + BLOCK_ID + ' .lc-ch-card.on{border-color:var(--primary-color,#10b981);background:var(--primary-faint,#ecfdf5)}',
-      '#' + BLOCK_ID + ' .lc-ch-cover{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#eef2f5}',
-      '#' + BLOCK_ID + ' .lc-ch-cover img{width:100%;height:100%;object-fit:cover;display:block}',
+      '#' + BLOCK_ID + ' .lc-ch-cover{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#eef2f5;',
+      'box-shadow:0 2px 8px rgba(15,23,42,.10);border:1px solid rgba(255,255,255,.6)}',
+      '#' + BLOCK_ID + ' .lc-ch-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s cubic-bezier(.2,.7,.3,1)}',
+      '#' + BLOCK_ID + ' .lc-ch-card:hover .lc-ch-cover img{transform:scale(1.08)}',
+      '/* 封面光影层：顶部高光 + 底部渐暗，提升质感且不遮挡点击 */',
+      '#' + BLOCK_ID + ' .lc-ch-gloss{position:absolute;inset:0;pointer-events:none;',
+      'background:linear-gradient(155deg,rgba(255,255,255,.22) 0%,transparent 38%,transparent 62%,rgba(15,23,42,.22) 100%)}',
+      '/* 榜单名贴合图标徽章（左上角玻璃质感） */',
+      '#' + BLOCK_ID + ' .lc-ch-badge{position:absolute;left:6px;top:6px;width:26px;height:26px;pointer-events:none;',
+      'display:flex;align-items:center;justify-content:center;border-radius:8px;color:#fff;font-size:12px;',
+      'background:linear-gradient(135deg,rgba(16,185,129,.92),rgba(5,150,105,.92));',
+      'border:1px solid rgba(255,255,255,.45);box-shadow:0 2px 7px rgba(4,120,87,.35);',
+      'backdrop-filter:blur(4px);transition:transform .2s}',
+      '#' + BLOCK_ID + ' .lc-ch-card:hover .lc-ch-badge{transform:scale(1.12) rotate(-6deg)}',
       '#' + BLOCK_ID + ' .lc-ch-fb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;',
       'color:var(--primary-deep,#047857);font-size:26px}',
       '#' + BLOCK_ID + ' .lc-ch-name{font-size:13px;font-weight:600;color:var(--text-main,#2d3748);',
@@ -1139,9 +1151,7 @@
           var card = doc.createElement('button');
           card.type = 'button';
           card.className = 'lc-ch-card';
-          var coverHtml = it.cover
-            ? '<img src="' + esc(it.cover) + '" loading="lazy" onerror="this.style.display=\'none\'"><span class="lc-ch-fb" style="display:none"><i class="fa-solid fa-ranking-star"></i></span>'
-            : '<span class="lc-ch-fb"><i class="fa-solid fa-ranking-star"></i></span>';
+          var coverHtml = buildCoverHtml(it);
           card.innerHTML = '<span class="lc-ch-cover">' + coverHtml + '</span>' +
             '<span class="lc-ch-name">' + esc(it.name) + '</span>' +
             '<span class="lc-ch-meta">' + esc(it.source) + ' · ' + esc(it.trackCount || '') + ' 首</span>';
@@ -1163,6 +1173,47 @@
     });
   }
 
+  /* 榜单名 → 贴切图标（保留官方封面，仅叠加徽章） */
+  function chartIcon(name) {
+    var n = String(name || '');
+    var map = [
+      [/飙升|上升|涨|趋势/, 'fa-arrow-trend-up'],
+      [/热歌|热门|最热|火力/, 'fa-fire'],
+      [/新歌|最新|首发|新星/, 'fa-sparkles'],
+      [/原创|创作|自制/, 'fa-pen-nib'],
+      [/古典|钢琴|交响/, 'fa-music'],
+      [/电音|电子|舞曲|DJ/, 'fa-bolt'],
+      [/说唱|嘻哈|rap|RAP/, 'fa-microphone'],
+      [/摇滚|乐队|吉他/, 'fa-guitar'],
+      [/民谣| Folk|folk/, 'fa-leaf'],
+      [/轻音乐|纯音乐|治愈/, 'fa-feather'],
+      [/爵士|Jazz|jazz/, 'fa-music'],
+      [/影视|电影|原声|OST/, 'fa-film'],
+      [/综艺|节目/, 'fa-tv'],
+      [/动漫|二次元|ACG|游戏/, 'fa-gamepad'],
+      [/儿歌|童年|儿童/, 'fa-child'],
+      [/广场舞|健身/, 'fa-dumbbell'],
+      [/荣誉|荣耀|冠军|排行榜/, 'fa-crown'],
+      [/全球|海外|国际|世界/, 'fa-globe'],
+      [/会员|VIP|vip/, 'fa-gem'],
+      [/怀旧|经典|老歌/, 'fa-compact-disc']
+    ];
+    for (var i = 0; i < map.length; i++) {
+      if (map[i][0].test(n)) return map[i][1];
+    }
+    return 'fa-ranking-star';
+  }
+  function buildCoverHtml(it) {
+    var icon = chartIcon(it.name);
+    var fb = '<span class="lc-ch-fb"' + (it.cover ? ' style="display:none"' : '') + '><i class="fa-solid ' + icon + '"></i></span>';
+    var gloss = '<span class="lc-ch-gloss"></span>';
+    var badge = '<span class="lc-ch-badge"><i class="fa-solid ' + icon + '"></i></span>';
+    var img = it.cover
+      ? '<img src="' + esc(it.cover) + '" loading="lazy" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'flex\'">'
+      : '';
+    return img + gloss + badge + fb;
+  }
+
   function renderSource(b, source, lists) {
     var tabsEl = b.querySelector('.lc-ch-tabs');
     var gridEl = b.querySelector('.lc-ch-grid');
@@ -1176,10 +1227,7 @@
       var card = doc.createElement('button');
       card.type = 'button';
       card.className = 'lc-ch-card';
-      var coverHtml = it.cover
-        ? '<img src="' + esc(it.cover) + '" loading="lazy" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'flex\'">' +
-          '<span class="lc-ch-fb" style="display:none"><i class="fa-solid fa-ranking-star"></i></span>'
-        : '<span class="lc-ch-fb"><i class="fa-solid fa-ranking-star"></i></span>';
+      var coverHtml = buildCoverHtml(it);
       card.innerHTML = '<span class="lc-ch-cover">' + coverHtml + '</span>' +
         '<span class="lc-ch-name">' + esc(it.name) + '</span>' +
         '<span class="lc-ch-meta">' + esc(source) + ' · ' + esc(it.trackCount || '') + ' 首</span>';
