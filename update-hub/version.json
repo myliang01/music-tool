@@ -1,12 +1,12 @@
 {
-  "version": "1.7.9",
+  "version": "1.8.0",
   "released": "2026-12-06",
-  "notes": "修复进入子页面后无法返回主界面：品牌标题点击可回首页 + 左下角常驻『首页』悬浮按钮；全面 UI 专业化美化：页面切换淡入过渡、面板标题渐变色条、平台Tab pill 化、按钮质感与悬停反馈、卡片网格整齐留白，各页面风格统一。",
-  "package": "music-tool-v1.7.9.zip",
-  "size": 55906118,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.9/music-tool-v1.7.9.zip",
+  "notes": "品牌标题前的音符替换为专业版圆形 LOGO（整图内切圆、保留全部元素与文字）；『本地歌单』与『本地音乐』合并为一个按钮，点击弹出菜单选择，两项功能完整保留。",
+  "package": "music-tool-v1.8.0.zip",
+  "size": 55917226,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.9/music-tool-v1.7.9.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.9/music-tool-v1.7.9.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.0/music-tool-v1.8.0.zip"
   ]
 }
