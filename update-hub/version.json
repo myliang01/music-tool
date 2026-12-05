@@ -1,10 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "released": "2026-12-05",
-  "notes": "新增「音乐资讯中心」面板（授权中心按钮或托盘菜单进入）：男女歌手分类、最新发布资讯、抖音热歌榜三个模块，点击条目自动调用工具本地服务搜索并下载；同时修复工具内嵌页面输入框无法右键复制粘贴的问题（注入自定义右键菜单：复制/剪切/粘贴/全选）。",
-  "package": "music-tool-v1.5.0.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.5.0/music-tool-v1.5.0.zip",
+  "notes": "悬浮歌词升级为可自由调整的歌词舞台：拖动工具条可将歌词移动到任意位置，右下角手柄可调整歌词框大小，支持横版/竖版一键切换，歌词文字随框的尺寸与形态实时自适应；位置/尺寸/形态/字号自动保存。",
+  "package": "music-tool-v1.6.0.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.6.0/music-tool-v1.6.0.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.5.0/music-tool-v1.5.0.zip"
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.6.0/music-tool-v1.6.0.zip"
   ]
 }
