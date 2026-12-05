@@ -1349,3 +1349,157 @@
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady);
   else onReady();
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+
+/* ============================================================
+   全局体验增强 GlobalPolish
+   1) 返回主界面：品牌标题点击(捕获拦截) + 左下角悬浮首页按钮双保险
+   2) 页面衔接：SPA 换页时内容淡入过渡
+   3) 专业化美化：按钮 pill 质感、面板头部色条、平台 Tab、卡片网格留白
+   所有装饰层 pointer-events:none；悬浮按钮本身可点击且避开右侧工具栏。
+   ============================================================ */
+(function (root) {
+  'use strict';
+  if (root.__lcGlobalPolishInstalled) return;
+  root.__lcGlobalPolishInstalled = true;
+  var doc = document;
+  var STYLE_ID = '__lc_global_polish_style';
+  var HOME_BTN_ID = '__lc_go_home';
+  var apiRoot = function () { return String(root.API_ROOT || '/music').replace(/\/$/, ''); };
+  function isHomePage() {
+    try {
+      var p = (root.location && root.location.pathname) || '/';
+      var r = apiRoot();
+      return p === r || p === r + '/';
+    } catch (e) { return false; }
+  }
+  function goHome() {
+    var href = apiRoot() + '/';
+    try {
+      if (typeof root.navigateTo === 'function') { root.navigateTo(href); return; }
+    } catch (e) {}
+    root.location.href = href;
+  }
+
+  var btn = null;
+  function ensureHomeBtn() {
+    if (btn && btn.parentNode) return;
+    btn = doc.getElementById(HOME_BTN_ID);
+    if (!btn) {
+      btn = doc.createElement('button');
+      btn.id = HOME_BTN_ID;
+      btn.type = 'button';
+      btn.setAttribute('title', '返回主界面（首页）');
+      btn.setAttribute('aria-label', '返回主界面');
+      btn.innerHTML = '<i class="fa-solid fa-house" aria-hidden="true"></i><span>首页</span>';
+      btn.addEventListener('click', function (e) { e.preventDefault(); goHome(); });
+      (doc.body || doc.documentElement).appendChild(btn);
+    }
+    updateHomeBtn();
+  }
+  function updateHomeBtn() {
+    if (!btn) return;
+    if (isHomePage()) btn.classList.remove('show');
+    else btn.classList.add('show');
+  }
+
+  /* 品牌标题：捕获阶段拦截，非首页点击即回主界面；首页仍保留原音符动画 */
+  function bindBrand() {
+    doc.addEventListener('click', function (e) {
+      var t = e.target;
+      var link = (t && t.closest) ? t.closest('.brand-title-link') : null;
+      if (!link || isHomePage()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      goHome();
+    }, true);
+  }
+
+  /* 页面衔接：URL 变化时给 .container 内容加淡入动画 */
+  var lastUrl = (root.location && root.location.href) || '';
+  var animT = 0;
+  function pageTransition() {
+    var url = (root.location && root.location.href) || '';
+    if (url === lastUrl) { updateHomeBtn(); return; }
+    lastUrl = url;
+    updateHomeBtn();
+    var c = doc.querySelector('.container');
+    if (!c) return;
+    c.classList.remove('lc-page-enter');
+    void c.offsetWidth;
+    c.classList.add('lc-page-enter');
+    if (animT) root.clearTimeout(animT);
+    animT = root.setTimeout(function () { c.classList.remove('lc-page-enter'); }, 520);
+  }
+  function onReady() {
+    injectStyle();
+    ensureHomeBtn();
+    bindBrand();
+    try {
+      var mo = new MutationObserver(function () {
+        if (mo.__t) return;
+        mo.__t = root.setTimeout(function () { mo.__t = 0; pageTransition(); }, 30);
+      });
+      mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+    root.addEventListener('popstate', function () { root.setTimeout(pageTransition, 20); });
+    pageTransition();
+  }
+
+  function injectStyle() {
+    if (doc.getElementById(STYLE_ID)) return;
+    var s = doc.createElement('style');
+    s.id = STYLE_ID;
+    s.textContent = [
+      '/* 页面衔接淡入 */',
+      '.container.lc-page-enter > *:not(#__lc_home_charts){animation:lcPageIn .42s cubic-bezier(.3,0,0,1) both}',
+      '@keyframes lcPageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}',
+      '/* 返回主界面悬浮按钮（左下角，避开右侧工具栏与底部播放器） */',
+      '#' + HOME_BTN_ID + '{position:fixed;left:20px;bottom:22px;z-index:60;display:none;',
+      'align-items:center;gap:7px;padding:9px 15px;border:1px solid var(--primary-border,#a7f3d0);',
+      'border-radius:999px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);',
+      'color:var(--primary-deep,#047857);font-size:13px;font-weight:700;cursor:pointer;',
+      'box-shadow:0 6px 20px rgba(15,23,42,.14);transition:transform .16s,box-shadow .16s,background .16s}',
+      '#' + HOME_BTN_ID + '.show{display:flex}',
+      '#' + HOME_BTN_ID + ':hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(var(--primary-rgb,16,185,129),.3);background:#fff}',
+      '#' + HOME_BTN_ID + ':active{transform:translateY(0) scale(.97)}',
+      '#' + HOME_BTN_ID + ' i{font-size:14px}',
+      '/* 品牌标题可返回首页的视觉提示 */',
+      '.brand-title-link{cursor:pointer}',
+      '/* 面板头部：左侧渐变色条 + 标题层级 */',
+      '.category-panel-header{position:relative;padding-left:16px !important}',
+      '.category-panel-header::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:4px;',
+      'border-radius:4px;background:var(--primary-gradient,linear-gradient(135deg,#34d399,#059669));pointer-events:none}',
+      '.category-panel-header h2{font-size:20px !important;font-weight:800 !important;letter-spacing:.3px;',
+      'background:var(--primary-gradient,linear-gradient(135deg,#059669,#047857));',
+      '-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}',
+      '.category-panel-header p{color:var(--text-sub,#718096);font-size:13px;margin-top:6px}',
+      '/* 平台 Tab：pill 化 + 选中态质感 */',
+      '.category-source-tab{border-radius:999px !important;transition:all .18s !important;',
+      'border:1px solid transparent !important;padding:8px 16px !important}',
+      '.category-source-tab:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(var(--primary-rgb,16,185,129),.18) !important}',
+      '.category-source-tab.is-active{box-shadow:0 4px 14px rgba(var(--primary-rgb,16,185,129),.28) !important}',
+      '.category-source-tab-count{font-weight:800}',
+      '/* 按钮统一 pill 质感与按下反馈 */',
+      '.btn-pill,.ctrl-btn.primary{box-shadow:0 3px 10px rgba(15,23,42,.10);transition:transform .16s,box-shadow .16s,filter .16s !important}',
+      '.btn-pill:hover,.ctrl-btn.primary:hover{box-shadow:0 8px 20px rgba(15,23,42,.16)}',
+      '.btn-pill:active,.ctrl-btn.primary:active{transform:translateY(0) scale(.96) !important}',
+      '.btn-circle{transition:transform .16s,box-shadow .16s !important}',
+      '.btn-circle:hover{transform:scale(1.09) !important;box-shadow:0 4px 12px rgba(15,23,42,.18) !important}',
+      '.btn-circle:active{transform:scale(.94) !important}',
+      '/* 卡片网格：整齐留白与精致边框 */',
+      '.toplist-grid,.category-grid{gap:14px !important}',
+      '.toplist-card,.playlist-card{border:1px solid rgba(16,185,129,.10) !important;box-shadow:0 3px 12px rgba(15,23,42,.06) !important}',
+      '.toplist-card:hover,.playlist-card:hover{border-color:var(--primary-border,#a7f3d0) !important}',
+      '/* 右侧工具栏按钮精致化 */',
+      '.right-toolbar .rt-btn{transition:transform .16s,background .16s !important}',
+      '.right-toolbar .rt-btn:hover{transform:scale(1.08) !important}',
+      '@media(max-width:640px){#' + HOME_BTN_ID + '{left:12px;bottom:14px;padding:8px 12px}}',
+      '@media(prefers-reduced-motion:reduce){.container.lc-page-enter > *{animation:none !important}}'
+    ].join('\n');
+    (doc.head || doc.documentElement).appendChild(s);
+  }
+
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady);
+  else onReady();
+  root.GlobalPolish = { goHome: goHome, isHome: isHomePage };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
