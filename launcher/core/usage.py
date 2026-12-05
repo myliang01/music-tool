@@ -17,6 +17,7 @@ from pathlib import Path
 from .config import (
     DOWNLOAD_DIR, ENGINE_DIR, ENGINE_DATA, FREE_LIMIT,
     SETTINGS_DB, USAGE_PATH, USAGE_MIRROR, USAGE_HIDDEN,
+    USAGE_LOCAL, USAGE_PROGRAM, REG_PATH, REG_NAME,
 )
 from .license import current, machine_code
 
@@ -131,20 +132,46 @@ def _read_one(path):
         return None
 
 
+def _read_registry():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH) as key:
+            raw, _ = winreg.QueryValueEx(key, REG_NAME)
+        data = json.loads(raw)
+        return data if _valid(data) else None
+    except Exception:
+        return None
+
+
+def _write_registry(text):
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_PATH) as key:
+            winreg.SetValueEx(key, REG_NAME, 0, winreg.REG_SZ, text)
+    except Exception:
+        pass
+
+
+def _usage_locations():
+    return (USAGE_PATH, USAGE_MIRROR, USAGE_HIDDEN, USAGE_LOCAL, USAGE_PROGRAM)
+
+
 def _load_all():
-    return [s for s in (_read_one(p) for p in
-                        (USAGE_PATH, USAGE_MIRROR, USAGE_HIDDEN)) if s]
+    copies = [_read_one(p) for p in _usage_locations()]
+    copies.append(_read_registry())
+    return [s for s in copies if s]
 
 
 def _save(state):
     sealed = _seal(state)
     text = json.dumps(sealed, ensure_ascii=False, indent=2)
-    for path in (USAGE_PATH, USAGE_MIRROR, USAGE_HIDDEN):
+    for path in _usage_locations():
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         except Exception:
             pass
+    _write_registry(text)
     return sealed
 
 
@@ -152,7 +179,7 @@ def sync(lic=None):
     """扫描全部下载目录，合并三副本取最大值；返回当前 state。"""
     lic = lic or current()
     copies = _load_all()
-    tampered = len(copies) < 3
+    tampered = len(copies) < 6
 
     # 身份或授权类型变化 -> 重新起账
     def matches(s):

@@ -35,11 +35,16 @@ SETTINGS_DB = ENGINE_DATA / "settings.db"
 QR_PATH = BASE_DIR / "assets" / "wechat_qr.png"
 LICENSE_DIR = APP_DIR / ".license"
 
-# 计数三副本：安装目录 + 用户目录 + 注册表式隐藏文件，取最大防删档
+# 计数多副本：安装目录 + 隐藏文件 + APPDATA + LOCALAPPDATA + ProgramData + 注册表。
+# 只要同一台机器（同一机器码）任一副本存在，重装/换目录安装都无法刷免费额度。
 USAGE_PATH = APP_DIR / "usage.json"
 USAGE_MIRROR_DIR = Path(os.environ.get("APPDATA", str(APP_DIR))) / "LaoChenMusic"
 USAGE_MIRROR = USAGE_MIRROR_DIR / "usage.json"
 USAGE_HIDDEN = APP_DIR / ".usage"
+USAGE_LOCAL = Path(os.environ.get("LOCALAPPDATA", str(APP_DIR))) / "LaoChenMusic" / "usage.json"
+USAGE_PROGRAM = Path(os.environ.get("PROGRAMDATA", str(APP_DIR))) / "LaoChenMusic" / "usage.json"
+REG_PATH = r"Software\LaoChen\MusicTool"
+REG_NAME = "Usage"
 
 UPDATE_CONFIG = APP_DIR / "update.json"
 LOG_PATH = APP_DIR / "launcher.log"
