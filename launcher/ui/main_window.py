@@ -152,6 +152,8 @@ class MainWindow(QMainWindow):
         if allowed:
             self.start_engine()
             self.hide()
+            # 试用用户的轻量授权提醒：托盘气泡，不打断音乐工具
+            QTimer.singleShot(2500, self._show_startup_hint)
         else:
             self.show()
             self._show_quota_dialog(msg)
@@ -276,11 +278,33 @@ class MainWindow(QMainWindow):
         menu.addAction(act_quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
+        self.tray.messageClicked.connect(self.show_center)
         self.tray.show()
 
     def _on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
             self.show_center()
+
+    # ---------- 启动时的轻量授权提醒 ----------
+
+    def _show_startup_hint(self):
+        """试用用户启动后在托盘气泡提示额度与联系作者，不弹窗、不打断使用。"""
+        info = lic.current()
+        if info.get("valid") and not info.get("is_default"):
+            return  # 已授权用户不提醒
+        s = use.summary(info)
+        if s["unlimited"]:
+            return
+        title = f"{APP_NAME} · 试用提醒"
+        body = (
+            f"当前为试用模式：已用 {s['used']} / 免费 {s['limit']} 首，"
+            f"剩余 {s['remaining']} 首。\n"
+            "微信扫码联系老陈购买终身授权（20 元），激活后不限量下载。\n"
+            "点击此气泡可打开授权中心。"
+        )
+        self.tray.showMessage(
+            title, body, QSystemTrayIcon.MessageIcon.Information, 8000)
+        self.log_line("已在托盘提示试用额度与授权方式。")
 
     def show_center(self):
         self.refresh()

@@ -1,10 +1,10 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "released": "2026-12-05",
-  "notes": "1) 启动后授权界面自动关闭，托盘常驻，直接打开音乐工具；2) 免费额度用尽自动弹窗，提供联系作者与关闭删除两个选项；3) 修复更新检查静默失败，支持多源探测与安装包直接下载；4) 修复额度计数目录错误，读取原工具下载目录设置，三副本完整性校验，引擎隐藏与进程守护防绕过。",
-  "package": "music-tool-v1.4.0.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.0/music-tool-v1.4.0.zip",
+  "notes": "新增启动时托盘气泡授权提醒：试用用户在右下角看到已用/剩余额度与联系作者方式，不弹窗、不打断音乐工具，点击气泡可打开授权中心（已授权用户不提醒）。",
+  "package": "music-tool-v1.4.1.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.1/music-tool-v1.4.1.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.0/music-tool-v1.4.0.zip"
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.1/music-tool-v1.4.1.zip"
   ]
 }
