@@ -445,7 +445,7 @@ class DesktopPet(QWidget):
         # 眼睛
         eye_y = 50
         if self.mood == "sleep":
-            p.setPen(QPen(eye_color, 2.4, Qt.PenStyle.SolidLine, Qt.PenStyle.RoundCap))
+            p.setPen(QPen(eye_color, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawLine(-22, eye_y, -10, eye_y + 1)
             p.drawLine(10, eye_y + 1, 22, eye_y)
         elif self.mood == "love":
@@ -458,7 +458,7 @@ class DesktopPet(QWidget):
                 heart.cubicTo(cx + 5, eye_y - 11, cx + 9, eye_y - 3, cx, eye_y + 5)
                 p.drawPath(heart)
         elif self.mood == "happy":
-            p.setPen(QPen(eye_color, 2.4, Qt.PenStyle.SolidLine, Qt.PenStyle.RoundCap))
+            p.setPen(QPen(eye_color, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawLine(-22, eye_y + 3, -16, eye_y - 2)
             p.drawLine(-16, eye_y - 2, -10, eye_y + 3)
             p.drawLine(10, eye_y + 3, 16, eye_y - 2)
@@ -482,7 +482,7 @@ class DesktopPet(QWidget):
         nose = QPolygonF([QPointF(-3, 60), QPointF(3, 60), QPointF(0, 64)])
         p.setBrush(QBrush(QColor("#C98B93")))
         p.drawPolygon(nose)
-        p.setPen(QPen(eye_color, 1.5, Qt.PenStyle.SolidLine, Qt.PenStyle.RoundCap))
+        p.setPen(QPen(eye_color, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawLine(0, 64, 0, 67)
         p.drawArc(QRectF(-8, 64, 8, 7), 0, 180)
         p.drawArc(QRectF(0, 64, 8, 7), 0, 180)
