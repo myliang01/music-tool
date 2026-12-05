@@ -4,11 +4,11 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QAction, QDesktopServices, QIcon, QPixmap
+from PyQt6.QtGui import QAction, QDesktopServices, QIcon, QPixmap, QPainter, QColor, QFont
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QTextEdit, QGroupBox, QMessageBox, QDialog, QSystemTrayIcon,
-    QMenu, QStyle,
+    QMenu,
 )
 
 from core import license as lic
@@ -179,6 +179,9 @@ class MainWindow(QMainWindow):
         self._proc = None
         self._update_info = None
         self._quota_shown = False
+        # 引擎退出后启动器是否跟随退出（托盘图标随之消失）
+        self._auto_quit_on_engine_exit = False
+        self._quit_pending = False
         self._build_ui()
         self._build_tray()
         self.refresh()
@@ -302,8 +305,26 @@ class MainWindow(QMainWindow):
         btn_row2.addWidget(btn_check)
         layout.addLayout(btn_row2)
 
+    def _make_note_icon(self):
+        """自绘音符图标，替代系统「电脑」图标。"""
+        pix = QPixmap(64, 64)
+        pix.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # 蓝色圆底
+        painter.setBrush(QColor("#2563eb"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(4, 4, 56, 56)
+        # 白色音符 ♪
+        painter.setPen(QColor("#ffffff"))
+        font = QFont("Segoe UI Symbol", 40)
+        painter.setFont(font)
+        painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "♪")
+        painter.end()
+        return QIcon(pix)
+
     def _build_tray(self):
-        icon = QIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        icon = self._make_note_icon()
         self.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, self)
         self.tray.setToolTip(f"{APP_NAME} · 老陈出品")
@@ -352,6 +373,10 @@ class MainWindow(QMainWindow):
         self.log_line("已在桌面右下角显示试用额度提示卡。")
 
     def show_center(self):
+        # 用户主动打开授权中心，说明仍需操作，取消引擎退出后的跟随退出
+        if self._quit_pending:
+            self._quit_pending = False
+            self.log_line("已取消自动退出（用户打开授权中心）。")
         self.refresh()
         self.show()
         self.raise_()
@@ -401,12 +426,18 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "启动失败", err)
             return
         self.log_line("音乐工具已启动。免费额度用尽时会自动提示。")
+        self._auto_quit_on_engine_exit = True
         self.hide()
 
     def _monitor(self):
         if self._proc is not None and self._proc.poll() is not None:
-            self.log_line("音乐工具已关闭。")
+            self.log_line("音乐工具已关闭，授权中心将一并退出。")
             self._proc = None
+            # 引擎自然退出 → 启动器跟随退出，托盘图标消失。
+            # 延迟 1.5 秒，避免引擎异常重启时误杀，同时给用户看到日志的机会。
+            if self._auto_quit_on_engine_exit and not self._quit_pending:
+                self._quit_pending = True
+                QTimer.singleShot(1500, self._follow_engine_exit)
         if self._proc is not None:
             allowed, msg = use.can_download()
             if not allowed:
@@ -535,6 +566,17 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
     # ---------- 退出 ----------
+
+    def _follow_engine_exit(self):
+        """引擎退出后的跟随退出：若期间用户又启动引擎或打开授权中心，则取消退出。"""
+        # 延迟期间用户主动打开了授权中心（show_center 会清掉标志），取消退出
+        if not self._quit_pending:
+            return
+        if self._proc is not None and self._proc.poll() is None:
+            self.log_line("检测到引擎已重新启动，取消自动退出。")
+            self._quit_pending = False
+            return
+        self.quit_app()
 
     def quit_app(self):
         guard.stop_engine(self._proc)
