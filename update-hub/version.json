@@ -1,12 +1,12 @@
 {
-  "version": "1.7.0",
+  "version": "1.7.1",
   "released": "2026-12-05",
-  "notes": "软件内更新下载修复：自动测速选择最快下载源、支持断点续传与实时进度、下载完成后可一键自动安装并重启，授权与下载记录保留。",
-  "package": "music-tool-v1.7.0.zip",
-  "size": 55830444,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip",
+  "notes": "歌词框移动修复：工具条默认显示（无需先启用）、歌词框本体可直接拖动、右下角手柄可调整大小、横竖版切换与字号自适应；收起后点 ⠿ 可恢复。右键菜单改用无权限剪贴板方案，不再弹出 WebView2 剪贴板授权框。",
+  "package": "music-tool-v1.7.1.zip",
+  "size": 55830588,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.0/music-tool-v1.7.0.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip"
   ]
 }
