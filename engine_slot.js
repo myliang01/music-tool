@@ -133,9 +133,6 @@
         doc.body.removeChild(ta);
         if (ok) return;
       } catch (e) {}
-      if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
-        try { root.navigator.clipboard.writeText(text); } catch (e2) {}
-      }
     }
 
     function insertText(input, text) {
@@ -157,9 +154,11 @@
       } catch (e) {}
     }
 
-    /* WebView2 的 navigator.clipboard.readText() 会弹出「允许访问剪贴板」
-       权限框，体验很差；这里改用 paste 事件缓存 + 用户手势 execCommand，
-       彻底不调用 Clipboard API 的读取接口。 */
+    /* WebView2 的系统剪贴板读取接口会弹权限框，execCommand('paste')
+       在 WebView2 里也被禁用。改由启动器本机回环接口读取 Windows 剪贴板：
+       页面 fetch 到文本后直接插入输入框，全程不调用 Clipboard API。 */
+    var CLIP_PORTS = [49877, 49878, 49879, 49880];
+    var CLIP_TOKEN = 'laochen-clip-v1';
     var lastPastedText = '';
     doc.addEventListener('paste', function (e) {
       try {
@@ -168,26 +167,44 @@
       } catch (err) {}
     }, true);
 
-    function readClipboard(callback) {
+    function readClipboard() {
+      var input = targetInput;
+      if (!input) { showTip('请先点击输入框'); return; }
+      try { input.focus(); } catch (e0) {}
+      var fetchFn = root.fetch;
+      if (typeof fetchFn !== 'function') { usePasteCache(input); return; }
+      var i = 0;
+      function next() {
+        if (i >= CLIP_PORTS.length) { usePasteCache(input); return; }
+        var port = CLIP_PORTS[i++];
+        try {
+          fetchFn('http://127.0.0.1:' + port + '/clipboard?token=' + CLIP_TOKEN,
+                  { cache: 'no-store' })
+            .then(function (r) {
+              if (!r.ok) throw new Error('http status');
+              return r.json();
+            })
+            .then(function (d) {
+              if (!d || typeof d.text !== 'string') throw new Error('bad response');
+              if (!d.text) { showTip('剪贴板中没有文本'); return; }
+              insertText(input, d.text);
+              showTip('已粘贴');
+            })
+            .catch(next);
+        } catch (e) { next(); }
+      }
+      next();
+    }
+
+    function usePasteCache(input) {
       if (lastPastedText) {
         var text = lastPastedText;
         lastPastedText = '';
-        callback(text);
-        return;
+        insertText(input, text);
+        showTip('已粘贴');
+      } else {
+        showTip('请按 Ctrl+V 粘贴');
       }
-      fallbackPaste(callback);
-    }
-
-    function fallbackPaste(callback) {
-      /* 用户手势内 execCommand('paste') 直接粘贴到当前焦点输入框，不弹权限框 */
-      if (targetInput) {
-        try { targetInput.focus(); } catch (e0) {}
-      }
-      try {
-        var ok = doc.execCommand('paste');
-        if (ok) return;  // 内容已进入输入框，无需回调插入
-      } catch (e) {}
-      showTip('请按 Ctrl+V 粘贴');
     }
 
     function showTip(text) {
@@ -227,7 +244,7 @@
           }
         }
       } else if (key === 'paste') {
-        readClipboard(function (text) { if (text) insertText(input, text); });
+        readClipboard();
       } else if (key === 'selectAll') {
         try { input.select(); } catch (e4) {}
       }
@@ -282,6 +299,8 @@
   var ro = null;
   var mo = null;
   var collapsed = false;   // 工具条收起态：只留一个 ⠿ 小把手，随时可重新展开
+  var hoverShown = false;  // 鼠标是否悬停在歌词框/工具条上
+  var hoverTimer = 0;
 
   function defaults() {
     return { enabled: false, left: null, top: null, width: 720, height: 150,
@@ -313,14 +332,17 @@
       '.__lc-stage-toolbar{position:fixed;z-index:2147483646;display:flex;gap:2px;align-items:center;',
       'padding:3px 5px;background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.18);',
       'border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.28);user-select:none;',
-      'font:12px/1 -apple-system,"Segoe UI",Arial,sans-serif;color:#fff;cursor:default}',
+      'font:12px/1 -apple-system,"Segoe UI",Arial,sans-serif;color:#fff;cursor:default;',
+      'opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s,visibility .16s}',
+      '.__lc-stage-toolbar.lc-hover{opacity:1;visibility:visible;pointer-events:auto}',
       '.__lc-stage-toolbar .lc-btn{width:24px;height:22px;display:flex;align-items:center;justify-content:center;',
       'border-radius:5px;cursor:pointer;transition:background .12s}',
       '.__lc-stage-toolbar .lc-btn:hover{background:rgba(255,255,255,.2)}',
       '.__lc-stage-toolbar .lc-drag{padding:0 6px;cursor:move;opacity:.85;white-space:nowrap}',
       '.__lc-stage-grip{position:fixed;z-index:2147483646;width:18px;height:18px;cursor:nwse-resize;',
       'background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.18);border-radius:4px;',
-      'box-shadow:0 3px 10px rgba(0,0,0,.3)}',
+      'box-shadow:0 3px 10px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .16s}',
+      '.__lc-stage-grip.lc-hover-grip{opacity:1;pointer-events:auto}',
       '.__lc-stage-grip::after{content:"";position:absolute;right:3px;bottom:3px;width:8px;height:8px;',
       'border-right:2px solid #fff;border-bottom:2px solid #fff;opacity:.8}',
       /* 竖版：整体文字竖排，词块竖排，分组横向依次排列 */
@@ -448,10 +470,12 @@
     var width = (cfg.enabled && cfg.width) ? cfg.width : r.width;
     var height = (cfg.enabled && cfg.height) ? cfg.height : r.height;
     toolbar.style.display = collapsed ? 'none' : 'flex';
+    toolbar.classList.toggle('lc-hover', !collapsed && hoverShown);
     toolbar.style.left = Math.max(0, Math.round(left)) + 'px';
     toolbar.style.top = Math.max(0, Math.round(top) - 30) + 'px';
     if (resizeGrip) {
-      resizeGrip.style.display = (collapsed || !cfg.enabled) ? 'none' : 'block';
+      resizeGrip.style.display = collapsed ? 'none' : 'block';
+      resizeGrip.classList.toggle('lc-hover-grip', !collapsed && hoverShown);
       resizeGrip.style.left = Math.max(0, Math.round(left + width - 18)) + 'px';
       resizeGrip.style.top = Math.max(0, Math.round(top + height - 18)) + 'px';
     }
@@ -463,6 +487,27 @@
     }
   }
   function hideToolbar() { /* 保留兼容：不再真正隐藏全部控件 */ collapsed = true; positionToolbar(); }
+
+  function showHover() {
+    if (hoverTimer) { root.clearTimeout(hoverTimer); hoverTimer = 0; }
+    if (collapsed) return;
+    if (!hoverShown) { hoverShown = true; positionToolbar(); }
+  }
+  function scheduleHideHover() {
+    if (hoverTimer) root.clearTimeout(hoverTimer);
+    hoverTimer = root.setTimeout(function () {
+      hoverTimer = 0;
+      hoverShown = false;
+      positionToolbar();
+    }, 240);
+  }
+  function bindHover() {
+    if (!stage || stage.__lcHoverBound) return;
+    stage.__lcHoverBound = true;
+    stage.addEventListener('mouseenter', showHover);
+    stage.addEventListener('mouseleave', scheduleHideHover);
+    stage.addEventListener('mousedown', showHover);
+  }
 
   function captureCurrentAsCfg() {
     /* 首次交互时，以当前舞台实际位置为起点，避免跳变 */
@@ -580,11 +625,15 @@
     (doc.body || doc.documentElement).appendChild(restoreHandle);
 
     (doc.body || doc.documentElement).appendChild(toolbar);
+    toolbar.addEventListener('mouseenter', showHover);
+    toolbar.addEventListener('mouseleave', scheduleHideHover);
 
     resizeGrip = doc.createElement('div');
     resizeGrip.className = '__lc-stage-grip';
     resizeGrip.setAttribute('style', 'display:none');
     (doc.body || doc.documentElement).appendChild(resizeGrip);
+    resizeGrip.addEventListener('mouseenter', showHover);
+    resizeGrip.addEventListener('mouseleave', scheduleHideHover);
     makeDrag(resizeGrip, function (dx, dy, s) {
       cfg.width = Math.max(220, s.width + dx);
       cfg.height = Math.max(80, s.height + dy);
@@ -634,6 +683,7 @@
     lyricBox = doc.querySelector('#karaoke-lyrics') || doc.querySelector('.karaoke-lyrics') || stage;
     injectStyle();
     buildToolbar();
+    bindHover();
     if (oldStage !== stage) {
       /* buildToolbar 里的直接拖拽绑到首次找到的舞台；重建后补绑 */
       if (stage.__lcDirectDrag !== true) {

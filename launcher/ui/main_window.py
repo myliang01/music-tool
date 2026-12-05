@@ -16,6 +16,7 @@ from core import license as lic
 from core import usage as use
 from core import updater
 from core import guard
+from core.clip_bridge import start_clip_bridge
 from ui.pet import DesktopPet
 from ui.music_panel import MusicPanel
 from core.config import (
@@ -193,6 +194,7 @@ class MainWindow(QMainWindow):
         self._quit_pending = False
         self._pet = None  # 独立桌面宠物悬浮窗
         self._music_panel = None  # 音乐资讯面板
+        self._clip_port = start_clip_bridge()  # 右键粘贴：本机剪贴板桥
         self._build_ui()
         self._build_tray()
         self.refresh()
