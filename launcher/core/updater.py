@@ -22,10 +22,11 @@ def version_tuple(v):
         return (0,)
 
 
+# jsDelivr @main 会缓存旧版 version.json，故置于末位；判定逻辑会汇总所有源取最高版本
 DEFAULT_SOURCES = [
-    "https://cdn.jsdelivr.net/gh/myliang01/music-tool@main/update-hub",
-    "https://api.github.com/repos/myliang01/music-tool/contents/update-hub",
     "https://raw.githubusercontent.com/myliang01/music-tool/main/update-hub",
+    "https://api.github.com/repos/myliang01/music-tool/contents/update-hub",
+    "https://cdn.jsdelivr.net/gh/myliang01/music-tool@main/update-hub",
 ]
 
 
@@ -69,8 +70,12 @@ def _decode_contents_api(text):
 
 
 def check_update(timeout=8):
-    """返回 (status, info)：new=发现新版 / latest=已是最新 / failed=全部源失败。"""
-    failures = []
+    """返回 (status, info)：new=发现新版 / latest=已是最新 / failed=全部源失败。
+
+    关键：汇总所有可达源后取最高版本再判断。镜像 CDN 可能缓存旧的
+    version.json，若命中第一个源就下结论会误报「已是最新」。
+    """
+    failures, found = [], []
     for base in load_base_urls():
         url = _url_for(base, "version.json", cache_bust=True)
         try:
@@ -85,29 +90,34 @@ def check_update(timeout=8):
             if not version:
                 raise ValueError("missing version")
             log(f"更新源可达：{base} -> v{version}")
-
-            if version_tuple(version) <= version_tuple(APP_VERSION):
-                return "latest", None
-
-            # 下载直链：优先 version.json 声明，其次 Release 资产名拼接
-            pkg = str(info.get("package", "")).strip()
-            direct = str(info.get("download_url", "")).strip()
-            if direct.startswith(("http://", "https://")):
-                info["download_url"] = direct
-            elif pkg:
-                info["download_url"] = (
-                    f"https://github.com/myliang01/music-tool/releases/download/"
-                    f"v{version}/{quote(pkg)}")
-            else:
-                info["download_url"] = "https://github.com/myliang01/music-tool/releases/latest"
-            mirrors = info.get("mirrors") or []
-            info["mirrors"] = [m for m in mirrors if str(m).startswith(("http://", "https://"))]
-            return "new", info
+            found.append((base, info))
         except Exception as exc:
             failures.append(f"{base}: {type(exc).__name__} {exc}")
             continue
-    log("更新检查失败：" + " | ".join(failures))
-    return "failed", {"errors": failures}
+
+    if not found:
+        log("更新检查失败：" + " | ".join(failures))
+        return "failed", {"errors": failures}
+
+    _, info = max(found, key=lambda item: version_tuple(item[1].get("version", "")))
+    version = str(info.get("version", ""))
+    if version_tuple(version) <= version_tuple(APP_VERSION):
+        return "latest", None
+
+    # 下载直链：优先 version.json 声明，其次 Release 资产名拼接
+    pkg = str(info.get("package", "")).strip()
+    direct = str(info.get("download_url", "")).strip()
+    if direct.startswith(("http://", "https://")):
+        info["download_url"] = direct
+    elif pkg:
+        info["download_url"] = (
+            f"https://github.com/myliang01/music-tool/releases/download/"
+            f"v{version}/{quote(pkg)}")
+    else:
+        info["download_url"] = "https://github.com/myliang01/music-tool/releases/latest"
+    mirrors = info.get("mirrors") or []
+    info["mirrors"] = [m for m in mirrors if str(m).startswith(("http://", "https://"))]
+    return "new", info
 
 
 def download_update(info, dest_dir, timeout=120, progress=None):
