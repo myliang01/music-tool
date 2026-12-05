@@ -1,3 +1,6 @@
 {
-  "base_url": "https://raw.githubusercontent.com/myliang01/music-tool/main/update-hub"
+  "base_urls": [
+    "https://cdn.jsdelivr.net/gh/myliang01/music-tool@main/update-hub",
+    "https://raw.githubusercontent.com/myliang01/music-tool/main/update-hub"
+  ]
 }
