@@ -16,6 +16,7 @@ from core import usage as use
 from core import updater
 from core import guard
 from ui.pet import DesktopPet
+from ui.music_panel import MusicPanel
 from core.config import (
     APP_NAME, APP_VERSION, QR_PATH, CONTACT_HINT, WECHAT_ID,
     APP_DIR, MONITOR_MS, GUARD_MS, FREE_LIMIT,
@@ -184,6 +185,7 @@ class MainWindow(QMainWindow):
         self._auto_quit_on_engine_exit = False
         self._quit_pending = False
         self._pet = None  # 独立桌面宠物悬浮窗
+        self._music_panel = None  # 音乐资讯面板
         self._build_ui()
         self._build_tray()
         self.refresh()
@@ -303,7 +305,12 @@ class MainWindow(QMainWindow):
         btn_launch.clicked.connect(self.start_engine)
         btn_check = QPushButton("检查更新")
         btn_check.clicked.connect(lambda: self._check_update(manual=True))
+        btn_news = QPushButton("音乐资讯")
+        btn_news.setStyleSheet(
+            "background:#0891b2;color:white;font-weight:700;padding:9px;")
+        btn_news.clicked.connect(self.show_music_panel)
         btn_row2.addWidget(btn_launch)
+        btn_row2.addWidget(btn_news)
         btn_row2.addWidget(btn_check)
         layout.addLayout(btn_row2)
 
@@ -338,6 +345,8 @@ class MainWindow(QMainWindow):
         act_pet = QAction("显示桌面宠物", menu)
         act_pet.triggered.connect(self.toggle_pet)
         self._tray_pet_action = act_pet
+        act_news = QAction("音乐资讯（歌手/新歌/抖音热歌）", menu)
+        act_news.triggered.connect(self.show_music_panel)
         act_update = QAction("检查更新", menu)
         act_update.triggered.connect(lambda: self._check_update(manual=True))
         act_quit = QAction("退出", menu)
@@ -345,6 +354,7 @@ class MainWindow(QMainWindow):
         menu.addAction(act_auth)
         menu.addAction(act_launch)
         menu.addAction(act_pet)
+        menu.addAction(act_news)
         menu.addAction(act_update)
         menu.addSeparator()
         menu.addAction(act_quit)
@@ -591,6 +601,18 @@ class MainWindow(QMainWindow):
             if self._tray_pet_action:
                 self._tray_pet_action.setText("显示桌面宠物")
 
+    # ---------- 音乐资讯面板 ----------
+
+    def show_music_panel(self):
+        if self._music_panel is None:
+            self._music_panel = MusicPanel()
+        self._music_panel.show()
+        self._music_panel.raise_()
+        self._music_panel.activateWindow()
+        # 用户正在资讯面板操作，取消引擎退出后的跟随退出
+        if self._quit_pending:
+            self._quit_pending = False
+
     # ---------- 退出 ----------
 
     def _follow_engine_exit(self):
@@ -607,6 +629,12 @@ class MainWindow(QMainWindow):
     def quit_app(self):
         guard.stop_engine(self._proc)
         self._proc = None
+        if self._music_panel is not None:
+            try:
+                self._music_panel.close()
+            except Exception:
+                pass
+            self._music_panel = None
         if self._pet is not None:
             try:
                 self._pet.close()

@@ -9,7 +9,7 @@ from pathlib import Path
 
 PRODUCT_ID = "mu"
 APP_NAME = "老陈的音乐工具"
-APP_VERSION = "1.4.6"
+APP_VERSION = "1.5.0"
 AUTHOR = "老陈"
 WECHAT_ID = "老陈"
 CONTACT_HINT = "免费额度已用完，请微信扫码联系作者购买授权，激活后可不限量下载。"

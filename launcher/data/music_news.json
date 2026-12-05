@@ -1,0 +1,58 @@
+{
+  "version": "2026-12-05",
+  "note": "音乐资讯种子数据。在线更新地址见面板「刷新资讯」。点击歌曲会调用音乐工具本地 API 搜索并下载。",
+  "artist_categories": {
+    "男歌手": [
+      {"name": "周杰伦", "hits": 982},
+      {"name": "林俊杰", "hits": 867},
+      {"name": "陈奕迅", "hits": 821},
+      {"name": "薛之谦", "hits": 790},
+      {"name": "张杰", "hits": 742},
+      {"name": "李荣浩", "hits": 705},
+      {"name": "毛不易", "hits": 688},
+      {"name": "王力宏", "hits": 654},
+      {"name": "张学友", "hits": 631},
+      {"name": "郭顶", "hits": 598},
+      {"name": "五月天", "hits": 576},
+      {"name": "周深", "hits": 552}
+    ],
+    "女歌手": [
+      {"name": " Taylor Swift ", "hits": 960},
+      {"name": "邓紫棋", "hits": 912},
+      {"name": "蔡依林", "hits": 843},
+      {"name": "孙燕姿", "hits": 806},
+      {"name": "杨丞琳", "hits": 768},
+      {"name": "张惠妹", "hits": 731},
+      {"name": "王心凌", "hits": 694},
+      {"name": "Adele", "hits": 672},
+      {"name": "容祖儿", "hits": 640},
+      {"name": "田馥甄", "hits": 615},
+      {"name": "李知恩 IU", "hits": 583},
+      {"name": "莫文蔚", "hits": 560}
+    ]
+  },
+  "new_releases": [
+    {"name": "圣诞星", "artist": "周杰伦", "date": "2026-12", "tag": "新歌"},
+    {"name": "表面的友谊", "artist": "邓紫棋", "date": "2026-12", "tag": "新歌"},
+    {"name": "孤独玩家", "artist": "林俊杰", "date": "2026-11", "tag": "新歌"},
+    {"name": "小半", "artist": "陈粒", "date": "2026-11", "tag": "热门"},
+    {"name": "大展鸿图", "artist": "揽佬", "date": "2026-10", "tag": "热门"},
+    {"name": "跳楼机", "artist": "LBI利比", "date": "2026-10", "tag": "热门"},
+    {"name": "若月亮没来", "artist": "王宇宙Leto", "date": "2026-09", "tag": "新歌"},
+    {"name": "奢香夫人", "artist": "凤凰传奇", "date": "2026-09", "tag": "经典"},
+    {"name": "可能", "artist": "程响", "date": "2026-08", "tag": "热门"},
+    {"name": "罗刹海市", "artist": "刀郎", "date": "2026-08", "tag": "经典"}
+  ],
+  "douyin_hot": [
+    {"name": "大展鸿图", "artist": "揽佬", "rank": 1, "heat": "980.2万"},
+    {"name": "跳楼机", "artist": "LBI利比", "rank": 2, "heat": "912.6万"},
+    {"name": "奢香夫人", "artist": "凤凰传奇", "rank": 3, "heat": "876.4万"},
+    {"name": "可能", "artist": "程响", "rank": 4, "heat": "834.1万"},
+    {"name": "罗刹海市", "artist": "刀郎", "rank": 5, "heat": "801.7万"},
+    {"name": "科目三", "artist": "背景音乐", "rank": 6, "heat": "756.3万"},
+    {"name": "可能否", "artist": "木小雅", "rank": 7, "heat": "720.9万"},
+    {"name": "你的答案", "artist": "阿冗", "rank": 8, "heat": "688.5万"},
+    {"name": "芒种", "artist": "音阙诗听", "rank": 9, "heat": "651.2万"},
+    {"name": "惊雷", "artist": "六哲", "rank": 10, "heat": "623.8万"}
+  ]
+}
