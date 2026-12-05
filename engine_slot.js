@@ -920,6 +920,22 @@
       return merged;
     });
   }
+  /* 把原始 song-card 精简为窄栏紧凑行：保留全部 data 属性、播放 onclick 与下载链接，
+     仅移除勾选框/换源/收藏/更多按钮，交由 CSS 做单行省略号横排。 */
+  function compactSong(html) {
+    var d = parseDoc(html);
+    var li = d && d.querySelector('li.song-card');
+    if (!li) return html;
+    li.classList.add('lc-compact');
+    ['checkbox-wrapper', 'action-more', 'btn-switch', 'btn-fav'].forEach(function (cls) {
+      var el = li.querySelector('.' + cls);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+    return li.outerHTML;
+  }
+  function compactAll(arr) {
+    return arr.map(compactSong);
+  }
   function renderHotRanking(b) {
     var songsEl = b.querySelector('.lc-ch-songs');
     var titleEl = b.querySelector('.lc-ch-prev-title');
@@ -941,7 +957,7 @@
         var srcName = SRC_NAMES[m.source] || m.source;
         out += '<div class="lc-hot-row">' +
           '<span class="lc-rank-badge' + rc + '">' + rank + '</span>' +
-          '<div class="lc-hot-body">' + m.html + '</div>' +
+          '<div class="lc-hot-body">' + compactSong(m.html) + '</div>' +
           '<span class="tag lc-hot-src" title="来源：' + esc(srcName) + ' · ' + esc(m.chart) + '">' + esc(srcName) + '</span>' +
           '</div>';
       });
@@ -958,9 +974,17 @@
     styleTag = doc.createElement('style');
     styleTag.id = STYLE_ID;
     styleTag.textContent = [
-      '#' + BLOCK_ID + '{margin:18px 0 6px;padding:16px 18px;background:var(--card-bg,#fff);',
+      '/* 三栏：左右榜单 sticky，中间保留原搜索/下载主界面 */',
+      '.lc-ch-three-col{display:grid !important;grid-template-columns:272px minmax(0,1fr) 300px;',
+      'gap:16px;max-width:1560px !important;align-items:start}',
+      '.lc-ch-three-col > *:not(#' + BLOCK_ID + '){grid-column:2;min-width:0}',
+      '#' + BLOCK_ID + '{display:contents}',
+      '#' + BLOCK_ID + ' .lc-side{position:sticky;top:12px;align-self:start;min-width:0;',
+      'max-height:calc(100vh - 24px);overflow:auto;padding:14px;background:var(--card-bg,#fff);',
       'border:1px solid var(--primary-border,#a7f3d0);border-radius:16px;',
       'box-shadow:0 4px 18px rgba(16,185,129,.08)}',
+      '#' + BLOCK_ID + ' .lc-side-left{grid-column:1;grid-row:1}',
+      '#' + BLOCK_ID + ' .lc-side-right{grid-column:3;grid-row:1}',
       '#' + BLOCK_ID + ' .lc-ch-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}',
       '#' + BLOCK_ID + ' .lc-ch-title{font-size:17px;font-weight:700;color:var(--text-main,#2d3748);display:flex;align-items:center;gap:8px}',
       '#' + BLOCK_ID + ' .lc-ch-title i{color:var(--primary-color,#10b981)}',
@@ -1002,6 +1026,41 @@
       '#' + BLOCK_ID + ' .lc-hot-body .song-card{margin:0;padding:10px 12px;box-shadow:none;border-radius:12px}',
       '#' + BLOCK_ID + ' .lc-hot-body .cover-wrapper{width:52px;height:52px;margin-right:11px}',
       '#' + BLOCK_ID + ' .lc-hot-body .song-info h3{font-size:14px}',
+      '#' + BLOCK_ID + ' .lc-side-left .lc-ch-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}',
+      '#' + BLOCK_ID + ' .lc-side-left .lc-ch-head{display:block}',
+      '#' + BLOCK_ID + ' .lc-side-left .lc-ch-sub{display:block;margin-top:6px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-ch-songs{max-height:none;overflow:visible}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-hot-body .cover-wrapper{width:40px;height:40px;margin-right:8px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-rank-badge{width:26px;height:26px;font-size:12px;margin-right:8px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-hot-src{display:none}',
+      '/* 紧凑行：窄栏内单行横排，歌名/歌手省略号，封面与按钮固定尺寸 */',
+      '#' + BLOCK_ID + ' .lc-compact{display:flex !important;align-items:center;gap:8px;',
+      'padding:5px 0 !important;min-height:0;flex-wrap:nowrap;overflow:hidden}',
+      '#' + BLOCK_ID + ' .lc-compact .checkbox-wrapper{display:none !important}',
+      '#' + BLOCK_ID + ' .lc-compact .cover-wrapper{width:38px !important;height:38px !important;',
+      'min-width:38px !important;margin-right:0 !important;flex:0 0 auto}',
+      '#' + BLOCK_ID + ' .lc-compact .song-info{min-width:0;flex:1 1 auto;overflow:hidden}',
+      '#' + BLOCK_ID + ' .lc-compact .song-info h3{margin:0;font-size:13px;white-space:nowrap;',
+      'overflow:hidden;text-overflow:ellipsis;line-height:1.3}',
+      '#' + BLOCK_ID + ' .lc-compact .song-info h3 a{max-width:100%;display:inline-block;',
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}',
+      '#' + BLOCK_ID + ' .lc-compact .artist-line{margin-top:2px;font-size:11px;white-space:nowrap;',
+      'overflow:hidden;text-overflow:ellipsis;color:var(--text-sub,#718096)}',
+      '#' + BLOCK_ID + ' .lc-compact .artist-line a{max-width:88px;display:inline-block;',
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}',
+      '#' + BLOCK_ID + ' .lc-compact .meta-separator{display:none}',
+      '#' + BLOCK_ID + ' .lc-compact .actions{flex:0 0 auto;gap:4px;min-width:0}',
+      '#' + BLOCK_ID + ' .lc-compact .actions .btn-circle{width:26px;height:26px;min-width:26px;font-size:12px}',
+      '/* 窄屏降级：不足三栏宽度时恢复单栏，榜单回到搜索框下方 */',
+      '@media(max-width:1230px){',
+      '.lc-ch-three-col{display:block !important;max-width:900px !important}',
+      '#' + BLOCK_ID + '{display:block;margin:18px 0 6px}',
+      '#' + BLOCK_ID + ' .lc-side{position:static;max-height:none;overflow:visible;margin-bottom:14px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-compact .cover-wrapper{width:52px !important;height:52px !important;min-width:52px !important;margin-right:11px !important}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-compact .song-info h3{font-size:14px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-rank-badge{width:32px;height:32px;font-size:14px}',
+      '#' + BLOCK_ID + ' .lc-side-right .lc-hot-src{display:inline-block}',
+      '}',
       '@media(max-width:640px){#' + BLOCK_ID + ' .lc-ch-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}}'
     ].join('\n');
     (doc.head || doc.documentElement).appendChild(styleTag);
@@ -1010,19 +1069,25 @@
   function buildBlock() {
     var b = doc.createElement('section');
     b.id = BLOCK_ID;
+    /* display:contents：wrapper 本身不占布局，两个 aside 直接成为 .container 的 grid item。
+       左侧 = 平台 Tab + 榜单封面卡片；右侧 = 全网热歌榜预览。 */
     b.innerHTML =
-      '<div class="lc-ch-head">' +
-        '<div class="lc-ch-title"><i class="fa-solid fa-ranking-star"></i> 各大音乐榜单</div>' +
-        '<span class="lc-ch-sub">点击榜单卡片查看热歌 Top20，可直接播放与下载</span>' +
-        '<button type="button" class="lc-ch-btn" data-act="refresh"><i class="fa-solid fa-rotate"></i> 刷新</button>' +
-      '</div>' +
-      '<div class="lc-ch-tabs"></div>' +
-      '<div class="lc-ch-grid"></div>' +
-      '<div class="lc-ch-prev"><div class="lc-ch-prev-head">' +
-        '<span class="lc-ch-prev-title">热歌排行</span>' +
-        '<button type="button" class="lc-ch-btn" data-act="hot">全网热歌榜</button>' +
-        '<button type="button" class="lc-ch-btn" data-act="full">查看完整榜单 →</button>' +
-      '</div><ul class="song-list lc-ch-songs"><li class="lc-ch-loading">榜单加载中…</li></ul></div>';
+      '<aside class="lc-side lc-side-left" aria-label="各大音乐榜单">' +
+        '<div class="lc-ch-head">' +
+          '<div class="lc-ch-title"><i class="fa-solid fa-ranking-star"></i> 各大音乐榜单</div>' +
+          '<span class="lc-ch-sub">选平台 → 点榜单看 Top20</span>' +
+          '<button type="button" class="lc-ch-btn" data-act="refresh"><i class="fa-solid fa-rotate"></i> 刷新</button>' +
+        '</div>' +
+        '<div class="lc-ch-tabs"></div>' +
+        '<div class="lc-ch-grid"></div>' +
+      '</aside>' +
+      '<aside class="lc-side lc-side-right" aria-label="全网热歌榜">' +
+        '<div class="lc-ch-prev"><div class="lc-ch-prev-head">' +
+          '<span class="lc-ch-prev-title">热歌排行</span>' +
+          '<button type="button" class="lc-ch-btn" data-act="hot">全网热歌榜</button>' +
+          '<button type="button" class="lc-ch-btn" data-act="full">查看完整榜单 →</button>' +
+        '</div><ul class="song-list lc-ch-songs"><li class="lc-ch-loading">榜单加载中…</li></ul></div>' +
+      '</aside>';
     b.querySelector('[data-act="refresh"]').addEventListener('click', function () {
       cache.lists = null; cache.songs = {}; cache.hot = null; render(b);
     });
@@ -1145,7 +1210,7 @@
         songsEl.innerHTML = '<li class="lc-ch-loading">该榜单暂无歌曲数据</li>';
         return;
       }
-      songsEl.innerHTML = arr.join('');
+      songsEl.innerHTML = compactAll(arr).join('');
     }).catch(function (e) {
       if (doc.contains(b)) {
         songsEl.innerHTML = '<li class="lc-ch-loading">加载失败：' +
@@ -1154,12 +1219,17 @@
     });
   }
 
+  function unmount() {
+    if (block && block.parentNode) block.parentNode.removeChild(block);
+    block = null;
+    var c = doc.querySelector('.container');
+    if (c) c.classList.remove('lc-ch-three-col');
+  }
   function mount(container) {
     injectStyle();
     block = buildBlock();
-    var sb = container.querySelector('.search-box');
-    if (sb && sb.parentNode) sb.insertAdjacentElement('afterend', block);
-    else container.insertBefore(block, container.firstChild);
+    container.classList.add('lc-ch-three-col');
+    container.appendChild(block);
     block.__autoHot = true;
     render(block);
   }
@@ -1168,9 +1238,12 @@
     if (!container) return;
     var home = isHome() && !!container.querySelector('.search-box');
     if (home) {
-      if (!block || !doc.contains(block)) mount(container);
-    } else if (block && block.parentNode) {
-      block.parentNode.removeChild(block);
+      if (!block || !doc.contains(block) || !container.classList.contains('lc-ch-three-col')) {
+        unmount();
+        mount(container);
+      }
+    } else if (block) {
+      unmount();
     }
   }
   function onReady() {

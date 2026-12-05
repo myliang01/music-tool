@@ -1,12 +1,12 @@
 {
-  "version": "1.7.7",
+  "version": "1.7.8",
   "released": "2026-12-06",
-  "notes": "主界面首页新增各大音乐榜单：各平台榜单封面卡片网格（网易云/QQ/酷狗/酷我/咪咕/汽水/Apple/Spotify），默认展示全网热歌榜（按点击/下载/播放率排名的 Top20，带名次徽章与平台标签），点榜单卡片可切换单榜并直接播放下载；同时美化界面：柔和网格点阵、漂浮光斑、音符元素与卡片悬停动效，装饰层不遮挡点击。",
-  "package": "music-tool-v1.7.7.zip",
-  "size": 55902525,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.7/music-tool-v1.7.7.zip",
+  "notes": "首页榜单改为左侧榜单卡片+右侧全网热歌榜的双侧栏布局，中间保留原搜索下载主界面；热歌行采用紧凑横排显示（歌名歌手单行省略号、名次徽章、播放下载按钮齐全），侧栏 sticky 跟随滚动，窄窗口自动降级为单栏。",
+  "package": "music-tool-v1.7.8.zip",
+  "size": 55903868,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.8/music-tool-v1.7.8.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.7/music-tool-v1.7.7.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.7/music-tool-v1.7.7.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.7.8/music-tool-v1.7.8.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.8/music-tool-v1.7.8.zip"
   ]
 }
