@@ -327,8 +327,14 @@
     styleTag = doc.createElement('style');
     styleTag.id = '__lc_lyric_stage_style__';
     styleTag.textContent = [
-      /* 允许直接在歌词框上拖动（APlayer 默认 pointer-events:none 会让鼠标穿透） */
-      '.aplayer-lrc{pointer-events:auto !important;}',
+      /* 歌词舞台容器默认鼠标穿透，避免遮挡下方页面点击；
+         只有实际歌词文字行接收事件，仍可直接按住文字拖动歌词框 */
+      '.aplayer-lrc{pointer-events:none !important;}',
+      '.aplayer-lrc .karaoke-word,',
+      '.aplayer-lrc .karaoke-orig,',
+      '.aplayer-lrc .karaoke-roma,',
+      '.aplayer-lrc .karaoke-trans,',
+      '.aplayer-lrc p{pointer-events:auto !important;}',
       '.__lc-stage-toolbar{position:fixed;z-index:2147483646;display:flex;gap:2px;align-items:center;',
       'padding:3px 5px;background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.18);',
       'border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.28);user-select:none;',
@@ -389,7 +395,8 @@
     s.setProperty('min-height', '0', 'important');
     s.setProperty('max-height', 'none', 'important');
     s.setProperty('margin', '0', 'important');
-    s.setProperty('pointer-events', 'auto', 'important');
+    /* 容器穿透：不遮挡页面点击；文字行由 CSS 单独设为可交互 */
+    s.setProperty('pointer-events', 'none', 'important');
     s.setProperty('z-index', '10002', 'important');
   }
   function clearFixed(el) {
@@ -501,12 +508,32 @@
       positionToolbar();
     }, 240);
   }
+  /* hover / 拖动改绑到实际歌词文字元素：舞台容器是 pointer-events:none，
+     整块区域必须让鼠标穿透到页面，否则会遮挡页面按钮导致点击无效。 */
+  function hoverTargets() {
+    var out = [];
+    if (lyricBox && lyricBox !== stage) out.push(lyricBox);
+    try {
+      var els = doc.querySelectorAll(
+        '.aplayer-lrc .karaoke-word,.aplayer-lrc .karaoke-orig,' +
+        '.aplayer-lrc .karaoke-roma,.aplayer-lrc .karaoke-trans,.aplayer-lrc p');
+      for (var i = 0; i < els.length; i++) if (out.indexOf(els[i]) < 0) out.push(els[i]);
+    } catch (e) {}
+    if (!out.length && stage) out.push(stage);
+    return out;
+  }
+
   function bindHover() {
-    if (!stage || stage.__lcHoverBound) return;
-    stage.__lcHoverBound = true;
-    stage.addEventListener('mouseenter', showHover);
-    stage.addEventListener('mouseleave', scheduleHideHover);
-    stage.addEventListener('mousedown', showHover);
+    var targets = hoverTargets();
+    for (var i = 0; i < targets.length; i++) {
+      (function (el) {
+        if (el.__lcHoverBound) return;
+        el.__lcHoverBound = true;
+        el.addEventListener('mouseenter', showHover);
+        el.addEventListener('mouseleave', scheduleHideHover);
+        el.addEventListener('mousedown', showHover);
+      })(targets[i]);
+    }
   }
 
   function captureCurrentAsCfg() {
@@ -640,14 +667,23 @@
       applyCfg();
     });
 
-    /* 歌词框本体也可直接拖动：不必先找到工具条 */
-    if (stage && stage.__lcDirectDrag !== true) {
-      stage.__lcDirectDrag = true;
-      makeDrag(stage, function (dx, dy, s) {
-        cfg.left = s.left + dx;
-        cfg.top = s.top + dy;
-        applyCfg();
-      });
+    /* 歌词文字行也可直接拖动：舞台容器 pointer-events:none，
+       因此拖动手柄绑到实际接收鼠标的文字元素上。 */
+    bindDirectDrag();
+  }
+
+  function bindDirectDrag() {
+    var targets = hoverTargets();
+    for (var i = 0; i < targets.length; i++) {
+      (function (el) {
+        if (el.__lcDirectDrag) return;
+        el.__lcDirectDrag = true;
+        makeDrag(el, function (dx, dy, s) {
+          cfg.left = s.left + dx;
+          cfg.top = s.top + dy;
+          applyCfg();
+        });
+      })(targets[i]);
     }
   }
 
@@ -669,8 +705,10 @@
         else if (!lyricBox || !doc.contains(lyricBox)) {
           lyricBox = doc.querySelector('#karaoke-lyrics') ||
                      doc.querySelector('.karaoke-lyrics') || stage;
+          bindHover();
+          bindDirectDrag();
           applyCfg();
-        } else positionToolbar();
+        } else { bindHover(); bindDirectDrag(); positionToolbar(); }
       });
       mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
     } catch (e) {}
@@ -684,17 +722,8 @@
     injectStyle();
     buildToolbar();
     bindHover();
-    if (oldStage !== stage) {
-      /* buildToolbar 里的直接拖拽绑到首次找到的舞台；重建后补绑 */
-      if (stage.__lcDirectDrag !== true) {
-        stage.__lcDirectDrag = true;
-        makeDrag(stage, function (dx, dy, s) {
-          cfg.left = s.left + dx;
-          cfg.top = s.top + dy;
-          applyCfg();
-        });
-      }
-    }
+    bindHover();
+    bindDirectDrag();
     applyCfg();
     if (!syncTimer) syncTimer = root.setInterval(syncPosition, 400);
     if (!ro && root.ResizeObserver) {

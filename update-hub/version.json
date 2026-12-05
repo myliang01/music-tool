@@ -1,12 +1,12 @@
 {
-  "version": "1.7.5",
+  "version": "1.7.6",
   "released": "2026-12-05",
-  "notes": "紧急修复 v1.7.4 启动即崩溃（DLL load failed while importing _ctypes）：补全剪贴板桥所需的 ffi.dll，启动器可正常打开；右键粘贴本机剪贴板桥、歌词按钮悬停显示功能保留。请用一键安装覆盖升级。",
-  "package": "music-tool-v1.7.5.zip",
-  "size": 55895298,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip",
+  "notes": "修复歌词面板遮挡页面导致点击无效：歌词容器改为鼠标穿透，只有歌词文字行可交互和拖动；悬停显示按钮、缩放、横竖版切换保持不变。",
+  "package": "music-tool-v1.7.6.zip",
+  "size": 55895313,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.6/music-tool-v1.7.6.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.7.6/music-tool-v1.7.6.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.6/music-tool-v1.7.6.zip"
   ]
 }
