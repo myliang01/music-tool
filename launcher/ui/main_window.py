@@ -440,18 +440,19 @@ class MainWindow(QMainWindow):
         if not allowed:
             self.show_center()
             self._show_quota_dialog(msg)
-            return
+            return False
         if self._proc is not None and self._proc.poll() is None:
             self.log_line("音乐工具已在运行。")
-            return
+            return True
         self._proc, err = guard.spawn_engine()
         if err:
             QMessageBox.critical(self, "启动失败", err)
-            return
+            return False
         self.log_line("音乐工具已启动。免费额度用尽时会自动提示。")
         self._auto_quit_on_engine_exit = True
         self._ensure_pet()  # 桌面宠物随音乐工具一起出现
         self.hide()
+        return True
 
     def _monitor(self):
         if self._proc is not None and self._proc.poll() is not None:
@@ -630,6 +631,12 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.warning(self, "安装失败", f"{exc}\n安装包已保留，可手动解压覆盖。")
         else:
+            QMessageBox.information(
+                self, "手动安装提示",
+                "安装包所在文件夹即将打开。\n\n"
+                "若选择手动解压覆盖，请务必先在托盘图标点「退出」，"
+                "等软件完全关闭后再解压覆盖；否则正在运行的程序文件不会被替换，"
+                "版本看起来就没有升级。建议重新检查更新并选择「一键安装」。")
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
     # ---------- 桌面宠物 ----------
@@ -655,7 +662,7 @@ class MainWindow(QMainWindow):
 
     def show_music_panel(self):
         if self._music_panel is None:
-            self._music_panel = MusicPanel()
+            self._music_panel = MusicPanel(ensure_engine=self.start_engine)
         self._music_panel.show()
         self._music_panel.raise_()
         self._music_panel.activateWindow()

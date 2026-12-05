@@ -1,12 +1,12 @@
 {
-  "version": "1.7.1",
+  "version": "1.7.3",
   "released": "2026-12-05",
-  "notes": "歌词框移动修复：工具条默认显示（无需先启用）、歌词框本体可直接拖动、右下角手柄可调整大小、横竖版切换与字号自适应；收起后点 ⠿ 可恢复。右键菜单改用无权限剪贴板方案，不再弹出 WebView2 剪贴板授权框。",
-  "package": "music-tool-v1.7.1.zip",
-  "size": 55830588,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip",
+  "notes": "资讯下载改为自适应发现本机引擎端口（不再写死），未运行时自动启动内置引擎，缺引擎时提示修复安装；更新安装增加进程退出等待、旧 exe 改名替换、哈希校验，修复手动/自动覆盖后版本未升级的问题。",
+  "package": "music-tool-v1.7.3.zip",
+  "size": 55836599,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.3/music-tool-v1.7.3.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.1/music-tool-v1.7.1.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.7.3/music-tool-v1.7.3.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.3/music-tool-v1.7.3.zip"
   ]
 }

@@ -331,21 +331,61 @@ _PS_INSTALL = r'''param(
   [Parameter(Mandatory=$true)][int]$ProcId,
   [Parameter(Mandatory=$true)][string]$ExeName
 )
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
 $logFile = Join-Path $env:TEMP 'laochen_update_install.log'
+$resultFile = Join-Path $env:TEMP 'laochen_update_result.txt'
 function W($msg) { Add-Content -LiteralPath $logFile -Value ((Get-Date -Format 'HH:mm:ss') + ' ' + $msg) }
+function Result($msg) { Set-Content -LiteralPath $resultFile -Value $msg -Encoding UTF8 }
 W "installer started, waiting pid $ProcId"
+Result 'RUNNING'
 for ($i = 0; $i -lt 60; $i++) {
   if (-not (Get-Process -Id $ProcId -ErrorAction SilentlyContinue)) { break }
   Start-Sleep -Milliseconds 500
 }
-W "copying files from $Staging"
-Copy-Item -Path (Join-Path $Staging '*') -Destination $AppDir -Recurse -Force
-W "copy finished, restarting"
+Start-Sleep -Milliseconds 1200   # 等引擎进程完全释放文件
+$targetExe = Join-Path $AppDir $ExeName
+$sourceExe = Join-Path $Staging $ExeName
+$backup = $targetExe + '.old.' + (Get-Date -Format 'yyyyMMddHHmmss')
+W "replacing launcher exe"
+try {
+  if (Test-Path -LiteralPath $targetExe) {
+    Rename-Item -LiteralPath $targetExe -NewName (Split-Path -Leaf $backup) -ErrorAction Stop
+    W "old exe renamed to $backup"
+  }
+  Copy-Item -LiteralPath $sourceExe -Destination $targetExe -Force -ErrorAction Stop
+  Copy-Item -Path (Join-Path $Staging '*') -Destination $AppDir -Recurse -Force -ErrorAction Stop
+} catch {
+  W "copy failed: $($_.Exception.Message)"
+  if ((Test-Path -LiteralPath $backup) -and (-not (Test-Path -LiteralPath $targetExe))) {
+    Rename-Item -LiteralPath $backup -NewName $ExeName -Force -ErrorAction SilentlyContinue
+    W 'old exe restored'
+  }
+  Result 'FAILED: copy error'
+  exit 1
+}
+# 校验关键文件哈希，避免「解压了但版本没变」
+try {
+  $srcHash = (Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash
+  $dstHash = (Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash
+  if ($srcHash -ne $dstHash) { throw 'launcher hash mismatch' }
+  $srcEng = Join-Path $Staging '_engine\engine.dat'
+  $dstEng = Join-Path $AppDir '_engine\engine.dat'
+  if ((Test-Path -LiteralPath $srcEng) -and (Test-Path -LiteralPath $dstEng)) {
+    $e1 = (Get-FileHash -LiteralPath $srcEng -Algorithm SHA256).Hash
+    $e2 = (Get-FileHash -LiteralPath $dstEng -Algorithm SHA256).Hash
+    if ($e1 -ne $e2) { throw 'engine hash mismatch' }
+  }
+  W 'hash verification passed'
+} catch {
+  W "verify failed: $($_.Exception.Message)"
+  Result ('FAILED: ' + $_.Exception.Message)
+  exit 1
+}
 Start-Sleep -Milliseconds 800
-Start-Process -FilePath (Join-Path $AppDir $ExeName) -WorkingDirectory $AppDir
-Remove-Item -LiteralPath $Staging -Recurse -Force
-W "done"
+Start-Process -FilePath $targetExe -WorkingDirectory $AppDir
+W 'done, restarted'
+Result 'OK'
+Remove-Item -LiteralPath $Staging -Recurse -Force -ErrorAction SilentlyContinue
 '''
 
 

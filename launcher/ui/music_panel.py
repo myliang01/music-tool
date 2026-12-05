@@ -4,19 +4,21 @@
 点击歌曲：调用音乐工具引擎本地 HTTP API（/search -> /download），
 通过引擎自身的下载逻辑与多音源救援能力完成下载，不改动引擎。
 """
+import hashlib
 import json
 import re
+import socket
 import urllib.request
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QListWidget, QListWidgetItem,
     QPushButton, QLabel, QLineEdit, QMessageBox, QAbstractItemView,
 )
 
-from core.config import APP_DIR, BASE_DIR
+from core.config import APP_DIR, BASE_DIR, ENGINE_EXE
 
 # 种子数据打进包内（BASE_DIR），在线更新后写回用户目录（APP_DIR）便于持久化
 SEED_FILE = BASE_DIR / "data" / "music_news.json"
@@ -25,7 +27,127 @@ ONLINE_URL = (
     "https://raw.githubusercontent.com/myliang01/music-tool/main/"
     "launcher/data/music_news.json"
 )
-ENGINE_BASE = "http://127.0.0.1:8080/music"
+# 默认端口仅作为候选，最终以本机实际监听端口为准（见 _engine_ports）。
+ENGINE_BASES = (
+    "http://127.0.0.1:37777/music",
+    "http://127.0.0.1:8080/music",
+)
+ENGINE_BASE = ENGINE_BASES[0]
+# 常见备用端口：覆盖用户手动用 web 模式改端口的情况
+EXTRA_PORTS = (8081, 8000, 8888, 9000, 3000, 5000, 37778)
+
+
+def _opener():
+    # 显式禁用代理，保证 127.0.0.1 回环直连
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _port_open(port, timeout=0.25):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+    except OSError:
+        return False
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _health_ok(port, timeout=0.6):
+    """用引擎健康检查确认端口后面确实是音乐工具，而不是别的服务。"""
+    url = f"http://127.0.0.1:{port}/music/healthz"
+    try:
+        with _opener().open(
+                urllib.request.Request(url, headers={"User-Agent": "LaoChenMusic/1.7"}),
+                timeout=timeout) as resp:
+            body = resp.read(300).decode("utf-8", "replace")
+            return resp.status == 200 and '"status":"ok"' in body.replace(" ", "")
+    except Exception:
+        return False
+
+
+def _candidate_ports():
+    """优先取引擎进程实际监听端口，再退回默认/常见端口。"""
+    ports = []
+    seen = set()
+
+    def add(port):
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return
+        if 1 <= port <= 65535 and port not in seen:
+            seen.add(port)
+            ports.append(port)
+
+    # 1) 从本机音乐引擎进程的监听 socket / 启动参数读取真实端口
+    try:
+        from core import guard
+        if guard.psutil is not None:
+            fp = guard.engine_fingerprint()
+            for proc in guard.psutil.process_iter(["pid", "exe", "cmdline"]):
+                info = proc.info or {}
+                exe = info.get("exe") or ""
+                if not exe:
+                    continue
+                try:
+                    path = Path(exe)
+                    # 同目录、临时副本或同指纹文件才认为是本软件的引擎
+                    same = (path.name.lower() in ("engine.dat", "engine.exe")
+                            and (guard.ENGINE_DIR in path.parents
+                                 or "lc_music_engine" in str(path).lower()))
+                    if not same and fp:
+                        if path.stat().st_size != fp[0]:
+                            continue
+                        h = hashlib.sha256(path.read_bytes()).hexdigest()
+                        same = h == fp[1]
+                    if not same:
+                        continue
+                    for conn in proc.connections(kind="inet"):
+                        if getattr(conn.status, "name", conn.status) == "LISTEN":
+                            add(conn.laddr.port)
+                    argv = info.get("cmdline") or []
+                    for i, arg in enumerate(argv):
+                        if arg.startswith("--port="):
+                            add(arg.split("=", 1)[1])
+                        elif arg in ("-p", "--port") and i + 1 < len(argv):
+                            add(argv[i + 1])
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    # 2) 兜底：读取本机所有监听端口，再用 /music/healthz 过滤出音乐工具。
+    #    即使引擎被手动改成任意端口，也能被发现，不依赖硬编码。
+    try:
+        from core import guard
+        if guard.psutil is not None:
+            for conn in guard.psutil.net_connections(kind="inet"):
+                if getattr(conn.status, "name", conn.status) != "LISTEN":
+                    continue
+                addr = getattr(conn, "laddr", None)
+                if addr and addr.ip in ("127.0.0.1", "0.0.0.0", "::1", "::"):
+                    add(addr.port)
+    except Exception:
+        pass
+
+    # 3) 默认端口 + 旧版端口 + 常见备用端口
+    for base in ENGINE_BASES:
+        add(base.rsplit(":", 1)[1].split("/")[0])
+    for port in EXTRA_PORTS:
+        add(port)
+    return ports
+
+
+def probe_engine_base():
+    """自适应发现本机音乐引擎 API 地址，找不到返回空串。"""
+    for port in _candidate_ports():
+        if _port_open(port) and _health_ok(port):
+            return f"http://127.0.0.1:{port}/music"
+    return ""
 
 
 def _load_data():
@@ -66,10 +188,11 @@ class DownloadThread(QThread):
     """
     done = pyqtSignal(bool, str)
 
-    def __init__(self, name, artist, parent=None):
+    def __init__(self, name, artist, base=None, parent=None):
         super().__init__(parent)
         self.name = name
         self.artist = artist
+        self.base = base or ENGINE_BASE
 
     def _opener(self):
         # 显式禁用代理，确保 127.0.0.1 回环直连
@@ -80,7 +203,7 @@ class DownloadThread(QThread):
         try:
             from urllib.parse import urlencode, unquote
             keyword = f"{self.name} {self.artist}".strip()
-            search_url = ENGINE_BASE + "/search?" + urlencode(
+            search_url = self.base + "/search?" + urlencode(
                 {"q": keyword, "type": "song"})
             with opener.open(
                     urllib.request.Request(
@@ -97,7 +220,7 @@ class DownloadThread(QThread):
             link = matches[0]
             if link.startswith("/"):
                 # 引擎页面里的链接是相对根路径（/download），需补上 /music 前缀
-                link = ENGINE_BASE.split("/music")[0] + link
+                link = self.base.split("/music")[0] + link
 
             # 确定下载目录：优先设置里的自定义目录，否则默认目录
             from core.usage import download_dirs
@@ -126,21 +249,25 @@ class DownloadThread(QThread):
             out.write_bytes(data)
             self.done.emit(True, f"下载完成：{out.name}（{len(data)//1024} KB）")
         except Exception as exc:
-            self.done.emit(
-                False,
-                "下载失败（请先启动音乐工具）：" + str(exc)[:120])
+            self.done.emit(False, "下载失败：" + str(exc)[:140])
 
 
 class MusicPanel(QWidget):
     """独立资讯面板窗口。"""
 
-    def __init__(self, parent=None):
+    def __init__(self, ensure_engine=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("音乐资讯 · 歌手分类 / 新歌 / 抖音热歌")
         self.resize(860, 620)
         self.data = _load_data()
         self._fetch_thread = None
         self._dl_thread = None
+        self._ensure_engine = ensure_engine
+        self._pending = None          # (name, artist)
+        self._engine_wait_tries = 0
+        self._engine_timer = QTimer(self)
+        self._engine_timer.setInterval(400)
+        self._engine_timer.timeout.connect(self._wait_engine)
         self._build_ui()
         self._render()
 
@@ -178,8 +305,8 @@ class MusicPanel(QWidget):
         root.addWidget(self.tabs)
 
         foot = QLabel(
-            "提示：点击条目将调用「老陈的音乐工具」本地服务搜索并下载；"
-            "请先启动音乐工具。抖音热歌走工具内置的多音源匹配，不直连抖音。")
+            "提示：双击条目即可下载。程序会自动识别本机服务端口；若音乐工具未运行会自动启动，无需手动操作。"
+            "抖音热歌走工具内置的多音源匹配，不直连抖音。")
         foot.setWordWrap(True)
         foot.setStyleSheet("font-size:12px;color:#64748b;")
         root.addWidget(foot)
@@ -272,8 +399,59 @@ class MusicPanel(QWidget):
     def _run_download(self, name, artist):
         if not name:
             return
+        if self._engine_timer.isActive():
+            self.status.setText("音乐工具正在启动，请稍候…")
+            return
+        base = probe_engine_base()
+        if base:
+            self._start_download(name, artist, base)
+            return
+
+        # 引擎未运行：优先用安装包自带引擎拉起（受启动器托管，额度逻辑一致）
+        if not ENGINE_EXE.exists():
+            msg = ("安装包不完整：未找到内置音乐引擎。\n"
+                   "请重新下载并解压完整安装包，再运行启动器。")
+            self.status.setText(msg.splitlines()[0])
+            QMessageBox.warning(self, "需要修复安装", msg)
+            return
+
+        self._pending = (name, artist)
+        self._engine_wait_tries = 0
+        self.status.setText("音乐工具未运行，正在自动启动…")
+        if self._ensure_engine:
+            try:
+                started = self._ensure_engine()
+            except Exception as exc:
+                started = False
+                self.status.setText("自动启动音乐工具失败：" + str(exc)[:100])
+            if started is False:  # 额度不足/启动失败时不再空等 16 秒
+                self._pending = None
+                return
+        self._engine_timer.start()
+
+    def _wait_engine(self):
+        base = probe_engine_base()
+        if base:
+            self._engine_timer.stop()
+            pending = self._pending
+            self._pending = None
+            if pending:
+                self._start_download(pending[0], pending[1], base)
+            return
+        self._engine_wait_tries += 1
+        self.status.setText(
+            f"正在等待音乐工具启动…（{self._engine_wait_tries}/40）")
+        if self._engine_wait_tries >= 40:  # 约 16 秒
+            self._engine_timer.stop()
+            self._pending = None
+            msg = ("音乐工具已启动但服务未就绪，可能是端口被其他程序占用。\n"
+                   "请关闭占用端口的程序后重启软件，或从启动器点「启动音乐工具」重试。")
+            self.status.setText(msg.splitlines()[0])
+            QMessageBox.warning(self, "下载未完成", msg)
+
+    def _start_download(self, name, artist, base):
         self.status.setText(f"正在搜索并下载：{name} …")
-        self._dl_thread = DownloadThread(name, artist)
+        self._dl_thread = DownloadThread(name, artist, base=base)
         self._dl_thread.done.connect(self._on_download_done)
         self._dl_thread.start()
 
