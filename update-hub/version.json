@@ -1,12 +1,12 @@
 {
-  "version": "1.7.4",
+  "version": "1.7.5",
   "released": "2026-12-05",
-  "notes": "右键粘贴改由启动器本机剪贴板桥读取系统剪贴板，不再弹 WebView2 授权框、不再提示用快捷键；歌词功能按钮改为悬停歌词框时才淡入显示，移开自动隐藏，不再长期遮挡歌词。",
-  "package": "music-tool-v1.7.4.zip",
-  "size": 55880877,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.4/music-tool-v1.7.4.zip",
+  "notes": "紧急修复 v1.7.4 启动即崩溃（DLL load failed while importing _ctypes）：补全剪贴板桥所需的 ffi.dll，启动器可正常打开；右键粘贴本机剪贴板桥、歌词按钮悬停显示功能保留。请用一键安装覆盖升级。",
+  "package": "music-tool-v1.7.5.zip",
+  "size": 55895298,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.7.4/music-tool-v1.7.4.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.4/music-tool-v1.7.4.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.7.5/music-tool-v1.7.5.zip"
   ]
 }
