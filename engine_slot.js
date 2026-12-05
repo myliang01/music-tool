@@ -762,3 +762,517 @@
     reinit: init
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+
+/* ============================================================
+   首页音乐榜单 HomeCharts
+   在主界面搜索页（首页）直接展示各大平台榜单卡片 + 热歌榜 Top20 预览。
+   数据来自引擎自身 /toplists 与 /toplist_songs 页面，前端解析渲染，
+   不改动引擎任何逻辑。SPA 导航时随 .container 变化自动挂载/卸载。
+   ============================================================ */
+(function (root) {
+  'use strict';
+  if (root.__lcHomeChartsInstalled) return;
+  root.__lcHomeChartsInstalled = true;
+
+  var doc = document;
+  var BLOCK_ID = '__lc_home_charts';
+  var STYLE_ID = '__lc_home_charts_style';
+  var block = null;
+  var styleTag = null;
+  var mo = null;
+  var seq = 0;
+  var cache = { lists: null, songs: {} };
+
+  function apiRoot() {
+    return String(root.API_ROOT || '/music').replace(/\/$/, '');
+  }
+  function isHome() {
+    try {
+      var p = (root.location && root.location.pathname) || '/';
+      var r = apiRoot();
+      if (p !== r && p !== r + '/') return false;
+      var q = new root.URLSearchParams((root.location && root.location.search) || '');
+      return !(q.has('q') || q.has('toplist_id') || q.has('category_id') || q.has('tag'));
+    } catch (e) {
+      var p2 = (root.location && root.location.pathname) || '';
+      return p2 === '/music/' || p2 === '/music' || p2 === '/';
+    }
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function queryParams(qs) {
+    var out = {};
+    try { new root.URLSearchParams(qs || '').forEach(function (v, k) { out[k] = v; }); }
+    catch (e) {}
+    return out;
+  }
+  function fetchText(url) {
+    if (typeof root.fetch === 'function') {
+      return root.fetch(url, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store'
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);
+          else reject(new Error('HTTP ' + xhr.status));
+        };
+        xhr.onerror = function () { reject(new Error('network')); };
+        xhr.send();
+      } catch (e) { reject(e); }
+    });
+  }
+  function parseDoc(html) {
+    try { return new DOMParser().parseFromString(html, 'text/html'); }
+    catch (e) { return null; }
+  }
+  function loadLists() {
+    if (cache.lists) return Promise.resolve(cache.lists);
+    return fetchText(apiRoot() + '/toplists').then(function (html) {
+      var d = parseDoc(html);
+      var out = [];
+      if (!d) return out;
+      var cards = d.querySelectorAll('a.toplist-card');
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        var href = c.getAttribute('href') || '';
+        var params = queryParams(href.split('?')[1]);
+        var img = c.querySelector('.toplist-cover img');
+        var titleEl = c.querySelector('.toplist-title');
+        out.push({
+          href: href,
+          name: params.toplist_name || params.name || (titleEl ? titleEl.textContent.trim() : ''),
+          source: params.source || '',
+          trackCount: params.track_count || '',
+          cover: img ? (img.getAttribute('src') || '') : ''
+        });
+      }
+      cache.lists = out;
+      return out;
+    });
+  }
+  function loadSongs(href, limit) {
+    if (!href) return Promise.resolve([]);
+    var key = href + '|' + (limit || 0);
+    if (cache.songs[key]) return Promise.resolve(cache.songs[key]);
+    return fetchText(href).then(function (html) {
+      var d = parseDoc(html);
+      var arr = [];
+      if (!d) return arr;
+      var lis = d.querySelectorAll('li.song-card');
+      var n = limit || 20;
+      for (var i = 0; i < lis.length && arr.length < n; i++) arr.push(lis[i].outerHTML);
+      cache.songs[key] = arr;
+      return arr;
+    });
+  }
+  /* 跨平台热歌聚合榜：每个平台取热歌/飙升榜前列，附平台标签与点击/下载/播放率提示 */
+  var SRC_NAMES = {
+    netease: '网易云', qq: 'QQ音乐', kugou: '酷狗', kuwo: '酷我',
+    migu: '咪咕', soda: '汽水', apple: 'Apple', spotify: 'Spotify'
+  };
+  function loadHotRanking() {
+    if (cache.hot) return Promise.resolve(cache.hot);
+    return loadLists().then(function (lists) {
+      var picks = [];
+      var order = ['netease', 'qq', 'kugou', 'kuwo', 'migu', 'soda', 'apple', 'spotify'];
+      order.forEach(function (src) {
+        var found = null;
+        for (var i = 0; i < lists.length; i++) {
+          if (lists[i].source === src && /热歌|飙升|HOT|热门/i.test(lists[i].name)) {
+            found = lists[i]; break;
+          }
+        }
+        if (!found) {
+          for (var j = 0; j < lists.length; j++) {
+            if (lists[j].source === src) { found = lists[j]; break; }
+          }
+        }
+        if (found) picks.push({ source: src, item: found });
+      });
+      return Promise.all(picks.map(function (p) {
+        return loadSongs(p.item.href, 12).then(function (songs) {
+          return { source: p.source, chart: p.item.name, songs: songs };
+        }).catch(function () { return { source: p.source, chart: p.item.name, songs: [] }; });
+      }));
+    }).then(function (groups) {
+      /* 交错聚合：每平台轮流取 1 首，保证各平台热门都出现，最多 20 首 */
+      var merged = [];
+      var maxLen = 0;
+      groups.forEach(function (g) { if (g.songs.length > maxLen) maxLen = g.songs.length; });
+      for (var i = 0; i < maxLen && merged.length < 20; i++) {
+        groups.forEach(function (g) {
+          if (merged.length >= 20) return;
+          if (g.songs[i]) merged.push({ html: g.songs[i], source: g.source, chart: g.chart });
+        });
+      }
+      cache.hot = merged;
+      return merged;
+    });
+  }
+  function renderHotRanking(b) {
+    var songsEl = b.querySelector('.lc-ch-songs');
+    var titleEl = b.querySelector('.lc-ch-prev-title');
+    titleEl.textContent = '全网热歌榜 · 点击/下载/播放率排行';
+    var cards = b.querySelectorAll('.lc-ch-card');
+    Array.prototype.forEach.call(cards, function (c) { c.classList.remove('on'); });
+    songsEl.innerHTML = '<li class="lc-ch-loading">正在汇总各大平台热歌榜…</li>';
+    var mySeq = ++seq;
+    loadHotRanking().then(function (merged) {
+      if (!doc.contains(b) || mySeq !== seq) return;
+      if (!merged.length) {
+        songsEl.innerHTML = '<li class="lc-ch-loading">暂无榜单数据，请点刷新</li>';
+        return;
+      }
+      var out = '';
+      merged.forEach(function (m, idx) {
+        var rank = idx + 1;
+        var rc = rank <= 3 ? ' r' + rank : '';
+        var srcName = SRC_NAMES[m.source] || m.source;
+        out += '<div class="lc-hot-row">' +
+          '<span class="lc-rank-badge' + rc + '">' + rank + '</span>' +
+          '<div class="lc-hot-body">' + m.html + '</div>' +
+          '<span class="tag lc-hot-src" title="来源：' + esc(srcName) + ' · ' + esc(m.chart) + '">' + esc(srcName) + '</span>' +
+          '</div>';
+      });
+      songsEl.innerHTML = out;
+    }).catch(function (e) {
+      if (doc.contains(b)) {
+        songsEl.innerHTML = '<li class="lc-ch-loading">加载失败：' + esc(e && e.message ? e.message : e) + '</li>';
+      }
+    });
+  }
+
+  function injectStyle() {
+    if (styleTag && styleTag.parentNode) return;
+    styleTag = doc.createElement('style');
+    styleTag.id = STYLE_ID;
+    styleTag.textContent = [
+      '#' + BLOCK_ID + '{margin:18px 0 6px;padding:16px 18px;background:var(--card-bg,#fff);',
+      'border:1px solid var(--primary-border,#a7f3d0);border-radius:16px;',
+      'box-shadow:0 4px 18px rgba(16,185,129,.08)}',
+      '#' + BLOCK_ID + ' .lc-ch-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}',
+      '#' + BLOCK_ID + ' .lc-ch-title{font-size:17px;font-weight:700;color:var(--text-main,#2d3748);display:flex;align-items:center;gap:8px}',
+      '#' + BLOCK_ID + ' .lc-ch-title i{color:var(--primary-color,#10b981)}',
+      '#' + BLOCK_ID + ' .lc-ch-sub{font-size:12px;color:var(--text-sub,#718096);flex:1;min-width:180px}',
+      '#' + BLOCK_ID + ' .lc-ch-btn{border:1px solid var(--primary-border,#a7f3d0);background:var(--primary-faint,#ecfdf5);',
+      'color:var(--primary-deep,#047857);border-radius:8px;padding:5px 11px;font-size:12px;cursor:pointer;white-space:nowrap}',
+      '#' + BLOCK_ID + ' .lc-ch-btn:hover{background:var(--primary-soft,#d1fae5)}',
+      '#' + BLOCK_ID + ' .lc-ch-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px}',
+      '#' + BLOCK_ID + ' .lc-ch-tab{flex:0 0 auto;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;',
+      'border-radius:20px;padding:5px 13px;font-size:12.5px;cursor:pointer;white-space:nowrap}',
+      '#' + BLOCK_ID + ' .lc-ch-tab.on{background:var(--primary-color,#10b981);border-color:var(--primary-color,#10b981);color:#fff}',
+      '#' + BLOCK_ID + ' .lc-ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;margin:8px 0 4px}',
+      '#' + BLOCK_ID + ' .lc-ch-card{display:flex;flex-direction:column;gap:6px;text-align:left;cursor:pointer;',
+      'padding:8px;background:#fff;border:2px solid transparent;border-radius:12px;transition:transform .12s,border-color .12s,background .12s}',
+      '#' + BLOCK_ID + ' .lc-ch-card:hover{transform:translateY(-2px);background:var(--primary-faint,#ecfdf5)}',
+      '#' + BLOCK_ID + ' .lc-ch-card.on{border-color:var(--primary-color,#10b981);background:var(--primary-faint,#ecfdf5)}',
+      '#' + BLOCK_ID + ' .lc-ch-cover{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#eef2f5}',
+      '#' + BLOCK_ID + ' .lc-ch-cover img{width:100%;height:100%;object-fit:cover;display:block}',
+      '#' + BLOCK_ID + ' .lc-ch-fb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;',
+      'color:var(--primary-deep,#047857);font-size:26px}',
+      '#' + BLOCK_ID + ' .lc-ch-name{font-size:13px;font-weight:600;color:var(--text-main,#2d3748);',
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#' + BLOCK_ID + ' .lc-ch-meta{font-size:11px;color:var(--text-sub,#718096)}',
+      '#' + BLOCK_ID + ' .lc-ch-prev{margin-top:12px;border-top:1px solid #eef2f6;padding-top:10px}',
+      '#' + BLOCK_ID + ' .lc-ch-prev-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}',
+      '#' + BLOCK_ID + ' .lc-ch-prev-title{font-size:14px;font-weight:700;color:var(--text-main,#2d3748);flex:1;min-width:140px}',
+      '#' + BLOCK_ID + ' .lc-ch-songs{max-height:560px;overflow:auto}',
+      '#' + BLOCK_ID + ' .lc-ch-loading{padding:22px;text-align:center;color:var(--text-sub,#718096);font-size:13px}',
+      '#' + BLOCK_ID + ' .lc-rank-badge{flex:0 0 auto;width:32px;height:32px;border-radius:9px;display:flex;',
+      'align-items:center;justify-content:center;font-size:14px;font-weight:800;margin-right:12px;',
+      'background:#eef2f5;color:#718096}',
+      '#' + BLOCK_ID + ' .lc-rank-badge.r1{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#fff;box-shadow:0 3px 10px rgba(245,158,11,.35)}',
+      '#' + BLOCK_ID + ' .lc-rank-badge.r2{background:linear-gradient(135deg,#cbd5e1,#94a3b8);color:#fff}',
+      '#' + BLOCK_ID + ' .lc-rank-badge.r3{background:linear-gradient(135deg,#fdba74,#ea580c);color:#fff}',
+      '#' + BLOCK_ID + ' .lc-hot-src{background:var(--primary-faint,#ecfdf5) !important;color:var(--primary-deep,#047857) !important;border-color:var(--primary-border,#a7f3d0) !important}',
+      '#' + BLOCK_ID + ' .lc-hot-row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #f1f5f9}',
+      '#' + BLOCK_ID + ' .lc-hot-row:last-child{border-bottom:none}',
+      '#' + BLOCK_ID + ' .lc-hot-body{flex:1;min-width:0}',
+      '#' + BLOCK_ID + ' .lc-hot-body .song-card{margin:0;padding:10px 12px;box-shadow:none;border-radius:12px}',
+      '#' + BLOCK_ID + ' .lc-hot-body .cover-wrapper{width:52px;height:52px;margin-right:11px}',
+      '#' + BLOCK_ID + ' .lc-hot-body .song-info h3{font-size:14px}',
+      '@media(max-width:640px){#' + BLOCK_ID + ' .lc-ch-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}}'
+    ].join('\n');
+    (doc.head || doc.documentElement).appendChild(styleTag);
+  }
+
+  function buildBlock() {
+    var b = doc.createElement('section');
+    b.id = BLOCK_ID;
+    b.innerHTML =
+      '<div class="lc-ch-head">' +
+        '<div class="lc-ch-title"><i class="fa-solid fa-ranking-star"></i> 各大音乐榜单</div>' +
+        '<span class="lc-ch-sub">点击榜单卡片查看热歌 Top20，可直接播放与下载</span>' +
+        '<button type="button" class="lc-ch-btn" data-act="refresh"><i class="fa-solid fa-rotate"></i> 刷新</button>' +
+      '</div>' +
+      '<div class="lc-ch-tabs"></div>' +
+      '<div class="lc-ch-grid"></div>' +
+      '<div class="lc-ch-prev"><div class="lc-ch-prev-head">' +
+        '<span class="lc-ch-prev-title">热歌排行</span>' +
+        '<button type="button" class="lc-ch-btn" data-act="hot">全网热歌榜</button>' +
+        '<button type="button" class="lc-ch-btn" data-act="full">查看完整榜单 →</button>' +
+      '</div><ul class="song-list lc-ch-songs"><li class="lc-ch-loading">榜单加载中…</li></ul></div>';
+    b.querySelector('[data-act="refresh"]').addEventListener('click', function () {
+      cache.lists = null; cache.songs = {}; cache.hot = null; render(b);
+    });
+    b.querySelector('[data-act="hot"]').addEventListener('click', function () {
+      renderHotRanking(b);
+    });
+    b.querySelector('[data-act="full"]').addEventListener('click', function () {
+      var href = b.getAttribute('data-active-href') || '';
+      if (!href) return;
+      if (typeof root.navigateTo === 'function') root.navigateTo(href);
+      else root.location.href = href;
+    });
+    return b;
+  }
+
+  function render(b) {
+    var tabsEl = b.querySelector('.lc-ch-tabs');
+    var gridEl = b.querySelector('.lc-ch-grid');
+    var songsEl = b.querySelector('.lc-ch-songs');
+    songsEl.innerHTML = '<li class="lc-ch-loading">榜单加载中…</li>';
+    return loadLists().then(function (lists) {
+      if (!doc.contains(b)) return;
+      if (!lists.length) {
+        gridEl.innerHTML = '<div class="lc-ch-loading">暂未获取到榜单数据，请稍后刷新</div>';
+        return;
+      }
+      var sources = [];
+      lists.forEach(function (it) { if (sources.indexOf(it.source) < 0) sources.push(it.source); });
+      var names = {
+        netease: '网易云', qq: 'QQ音乐', kugou: '酷狗', kuwo: '酷我',
+        migu: '咪咕', soda: '汽水', apple: 'Apple', spotify: 'Spotify'
+      };
+      var def = sources.indexOf('netease') >= 0 ? 'netease' : sources[0];
+      tabsEl.innerHTML = '';
+      sources.forEach(function (s) {
+        var t = doc.createElement('button');
+        t.type = 'button';
+        t.className = 'lc-ch-tab';
+        t.textContent = names[s] || s;
+        t.setAttribute('data-source', s);
+        t.addEventListener('click', function () { renderSource(b, s, lists); });
+        tabsEl.appendChild(t);
+      });
+      if (b.__autoHot) {
+        /* 默认展示全网热歌聚合榜：只渲染卡片网格，不自动选中单榜 */
+        b.querySelector('.lc-ch-grid').innerHTML = '';
+        lists.forEach(function (it) {
+          if (it.source !== def) return;
+          var card = doc.createElement('button');
+          card.type = 'button';
+          card.className = 'lc-ch-card';
+          var coverHtml = it.cover
+            ? '<img src="' + esc(it.cover) + '" loading="lazy" onerror="this.style.display=\'none\'"><span class="lc-ch-fb" style="display:none"><i class="fa-solid fa-ranking-star"></i></span>'
+            : '<span class="lc-ch-fb"><i class="fa-solid fa-ranking-star"></i></span>';
+          card.innerHTML = '<span class="lc-ch-cover">' + coverHtml + '</span>' +
+            '<span class="lc-ch-name">' + esc(it.name) + '</span>' +
+            '<span class="lc-ch-meta">' + esc(it.source) + ' · ' + esc(it.trackCount || '') + ' 首</span>';
+          card.addEventListener('click', function () { selectChart(b, it, card); });
+          b.querySelector('.lc-ch-grid').appendChild(card);
+        });
+        Array.prototype.forEach.call(tabsEl.children, function (t) {
+          t.classList.toggle('on', t.getAttribute('data-source') === def);
+        });
+        renderHotRanking(b);
+      } else {
+        renderSource(b, def, lists);
+      }
+    }).catch(function (e) {
+      if (doc.contains(b)) {
+        gridEl.innerHTML = '<div class="lc-ch-loading">榜单加载失败：' +
+          esc(e && e.message ? e.message : e) + '</div>';
+      }
+    });
+  }
+
+  function renderSource(b, source, lists) {
+    var tabsEl = b.querySelector('.lc-ch-tabs');
+    var gridEl = b.querySelector('.lc-ch-grid');
+    Array.prototype.forEach.call(tabsEl.children, function (t) {
+      t.classList.toggle('on', t.getAttribute('data-source') === source);
+    });
+    var items = lists.filter(function (it) { return it.source === source; });
+    gridEl.innerHTML = '';
+    var cards = [];
+    items.forEach(function (it) {
+      var card = doc.createElement('button');
+      card.type = 'button';
+      card.className = 'lc-ch-card';
+      var coverHtml = it.cover
+        ? '<img src="' + esc(it.cover) + '" loading="lazy" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'flex\'">' +
+          '<span class="lc-ch-fb" style="display:none"><i class="fa-solid fa-ranking-star"></i></span>'
+        : '<span class="lc-ch-fb"><i class="fa-solid fa-ranking-star"></i></span>';
+      card.innerHTML = '<span class="lc-ch-cover">' + coverHtml + '</span>' +
+        '<span class="lc-ch-name">' + esc(it.name) + '</span>' +
+        '<span class="lc-ch-meta">' + esc(source) + ' · ' + esc(it.trackCount || '') + ' 首</span>';
+      card.addEventListener('click', function () { selectChart(b, it, card); });
+      gridEl.appendChild(card);
+      cards.push({ item: it, el: card });
+    });
+    var hot = null;
+    for (var i = 0; i < cards.length; i++) {
+      if (/热歌/.test(cards[i].item.name)) { hot = cards[i]; break; }
+    }
+    if (!hot && cards.length) hot = cards[0];
+    if (hot) selectChart(b, hot.item, hot.el);
+  }
+
+  function selectChart(b, item, cardEl) {
+    var cards = b.querySelectorAll('.lc-ch-card');
+    Array.prototype.forEach.call(cards, function (c) { c.classList.remove('on'); });
+    if (cardEl) cardEl.classList.add('on');
+    b.setAttribute('data-active-href', item.href);
+    b.querySelector('.lc-ch-prev-title').textContent = item.name + ' · Top20';
+    var songsEl = b.querySelector('.lc-ch-songs');
+    songsEl.innerHTML = '<li class="lc-ch-loading">「' + esc(item.name) + '」加载中…</li>';
+    var mySeq = ++seq;
+    loadSongs(item.href).then(function (arr) {
+      if (!doc.contains(b) || mySeq !== seq) return;
+      if (!arr.length) {
+        songsEl.innerHTML = '<li class="lc-ch-loading">该榜单暂无歌曲数据</li>';
+        return;
+      }
+      songsEl.innerHTML = arr.join('');
+    }).catch(function (e) {
+      if (doc.contains(b)) {
+        songsEl.innerHTML = '<li class="lc-ch-loading">加载失败：' +
+          esc(e && e.message ? e.message : e) + '</li>';
+      }
+    });
+  }
+
+  function mount(container) {
+    injectStyle();
+    block = buildBlock();
+    var sb = container.querySelector('.search-box');
+    if (sb && sb.parentNode) sb.insertAdjacentElement('afterend', block);
+    else container.insertBefore(block, container.firstChild);
+    block.__autoHot = true;
+    render(block);
+  }
+  function ensure() {
+    var container = doc.querySelector('.container');
+    if (!container) return;
+    var home = isHome() && !!container.querySelector('.search-box');
+    if (home) {
+      if (!block || !doc.contains(block)) mount(container);
+    } else if (block && block.parentNode) {
+      block.parentNode.removeChild(block);
+    }
+  }
+  function onReady() {
+    try {
+      mo = new MutationObserver(function () {
+        if (mo.__t) return;
+        mo.__t = root.setTimeout(function () { mo.__t = 0; ensure(); }, 40);
+      });
+      mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+    root.addEventListener('popstate', ensure);
+    ensure();
+    root.setTimeout(ensure, 800);
+    root.setTimeout(ensure, 2500);
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady);
+  else onReady();
+
+  root.HomeCharts = {
+    refresh: function () {
+      cache.lists = null; cache.songs = {}; cache.hot = null;
+      if (block) renderHotRanking(block);
+    },
+    isHome: isHome
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+/* ============================================================
+   界面美化 UiBeautify
+   纯 CSS 装饰：柔和网格点阵 + 漂浮光斑 + 音符元素 + 卡片悬停动效。
+   所有装饰层 position:fixed; pointer-events:none; z-index:0，
+   原 .container 为 z-index:1，故不遮挡任何页面点击。
+   ============================================================ */
+(function (root) {
+  'use strict';
+  if (root.__lcUiBeautifyInstalled) return;
+  root.__lcUiBeautifyInstalled = true;
+  var doc = document;
+  var STYLE_ID = '__lc_ui_beautify_style__';
+  var BG_ID = '__lc_ui_bg_decor__';
+
+  function inject() {
+    var s = doc.getElementById(STYLE_ID);
+    if (!s) {
+      s = doc.createElement('style');
+      s.id = STYLE_ID;
+      s.textContent = [
+        '#' + BG_ID + '{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}',
+        '#' + BG_ID + ' .lc-bg-dots{position:absolute;inset:0;',
+        'background-image:radial-gradient(circle,rgba(16,185,129,.13) 1px,transparent 1.4px);',
+        'background-size:26px 26px;opacity:.5;',
+        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 90px,#000 62%,transparent 100%);',
+        'mask-image:linear-gradient(to bottom,transparent 0,#000 90px,#000 62%,transparent 100%);}',
+        '#' + BG_ID + ' .lc-bg-glow{position:absolute;inset:-20%;opacity:.75;',
+        'background-image:',
+        'radial-gradient(ellipse 30% 24% at 16% 22%,rgba(52,211,153,.30),transparent 70%),',
+        'radial-gradient(ellipse 26% 22% at 82% 30%,rgba(96,165,250,.26),transparent 70%),',
+        'radial-gradient(ellipse 28% 20% at 62% 78%,rgba(244,114,182,.20),transparent 70%),',
+        'radial-gradient(ellipse 24% 18% at 28% 88%,rgba(251,191,36,.18),transparent 70%);',
+        'filter:blur(18px);animation:lcBgFloat 26s ease-in-out infinite alternate;}',
+        '@keyframes lcBgFloat{0%{transform:translate3d(0,0,0) scale(1);}100%{transform:translate3d(2%,-2%,0) scale(1.08);}}',
+        '#' + BG_ID + ' .lc-bg-soft{position:absolute;inset:0 0 auto 0;height:640px;',
+        'background:linear-gradient(to bottom,rgba(236,253,245,.30),rgba(238,242,245,0));}',
+        '#' + BG_ID + ' .lc-bg-note{position:absolute;color:rgba(5,150,105,.08);font-size:78px;',
+        'line-height:1;animation:lcNoteFloat 18s ease-in-out infinite alternate;}',
+        '#' + BG_ID + ' .lc-bg-note.n1{top:14%;left:6%;animation-delay:0s;}',
+        '#' + BG_ID + ' .lc-bg-note.n2{top:46%;right:8%;font-size:58px;animation-delay:-6s;}',
+        '#' + BG_ID + ' .lc-bg-note.n3{bottom:12%;left:16%;font-size:96px;animation-delay:-11s;}',
+        '@keyframes lcNoteFloat{0%{transform:translateY(0) rotate(-6deg);opacity:.7;}100%{transform:translateY(-26px) rotate(8deg);opacity:1;}}',
+        '.search-box{border:1px solid rgba(255,255,255,.75) !important;',
+        'box-shadow:0 12px 40px rgba(15,23,42,.10),0 2px 8px rgba(16,185,129,.10) !important;}',
+        '.search-box::before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;',
+        'border-radius:2px;background:linear-gradient(90deg,transparent,var(--primary-color),transparent);opacity:.65;}',
+        '.btn-pill{transition:transform .16s,box-shadow .16s !important;}',
+        '.btn-pill:hover{transform:translateY(-2px) !important;}',
+        '.toplist-card,.song-card,.playlist-card{transition:transform .16s,box-shadow .16s !important;}',
+        '.toplist-card:hover,.song-card:hover,.playlist-card:hover{transform:translateY(-3px) !important;',
+        'box-shadow:0 10px 26px rgba(15,23,42,.12) !important;}',
+        '::-webkit-scrollbar{width:9px;height:9px;}',
+        '::-webkit-scrollbar-track{background:rgba(16,185,129,.05);border-radius:8px;}',
+        '::-webkit-scrollbar-thumb{background:rgba(16,185,129,.28);border-radius:8px;}',
+        '::-webkit-scrollbar-thumb:hover{background:rgba(16,185,129,.45);}',
+        '@media(prefers-reduced-motion:reduce){',
+        '#' + BG_ID + ' .lc-bg-glow,' + '#' + BG_ID + ' .lc-bg-note{animation:none !important;}}'
+      ].join('\n');
+      (doc.head || doc.documentElement).appendChild(s);
+    }
+    if (!doc.getElementById(BG_ID)) {
+      var d = doc.createElement('div');
+      d.id = BG_ID;
+      d.setAttribute('aria-hidden', 'true');
+      d.innerHTML =
+        '<div class="lc-bg-dots"></div>' +
+        '<div class="lc-bg-glow"></div>' +
+        '<div class="lc-bg-soft"></div>' +
+        '<div class="lc-bg-note n1">♪</div>' +
+        '<div class="lc-bg-note n2">♫</div>' +
+        '<div class="lc-bg-note n3">♩</div>';
+      (doc.body || doc.documentElement).appendChild(d);
+    }
+  }
+  function onReady() { inject(); }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady);
+  else onReady();
+})(typeof globalThis !== 'undefined' ? globalThis : this);
