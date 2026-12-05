@@ -1,0 +1,17 @@
+"""聚合授权中心公钥 v2（由 tools/gen_keys.py 生成，勿手工修改）
+
+指纹 6073-4DAE-8C35-A9BB = RSA modulus 的 SHA-256 前 16 位。
+手机授权工具载入私钥后会比对指纹，防止误载已轮换的旧私钥。
+"""
+KEY_VERSION = 2
+KEY_FINGERPRINT = "6073-4DAE-8C35-A9BB"
+PUBLIC_KEY_PEM = """-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnPzlJREJCgUZWYNQG+kf
+hSwzy2RrGliI7uydCbTDPtIEWp7H2Vsfe4Lt+OmIBzfvmYhRkv9pTrvRXf0nQq4+
+9g0p0ZgwC2hM8XBvjvL+CdRl47pJCb8zjnHX2vrrlYBEcYwnikodboGz4i3PAu56
+05ZNCmWdktUQx2ueZ9oZYW+palQMDcRT31D5OnO0hKNKRSWr7C4iZx1G1iHLZB+9
+t5Uw8oAOuMmJ1KjszndA4eozbFJIdY+d/EPx7WpXl2CRVFMi7EW6ECSHDeuhsOrI
+IrMAnynI8TeY1L5TeALCnC5jNGEbwo26UVuwvxVnBJIXs2hwmwmAf1fCWEOrcrDB
+RQIDAQAB
+-----END PUBLIC KEY-----
+"""

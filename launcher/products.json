@@ -1,0 +1,52 @@
+{
+  "author": "老陈",
+  "note": "新增软件时在此追加一个产品对象即可；签发工具与 SDK 都会自动读取。id 建议短小写字母，签发后不可随意修改。",
+  "products": [
+    {
+      "id": "mu",
+      "name": "老陈的音乐工具",
+      "description": "多音源无损音乐下载 · 直播 OBS 歌词字幕（机器码授权，无账号）",
+      "trial_limits": {
+        "downloads": 20
+      },
+      "default_limits": {
+        "downloads": 0
+      },
+      "limit_labels": {
+        "downloads": "免费下载"
+      },
+      "limit_template": "免费下载 {downloads} 首",
+      "account_required": false,
+      "legacy_ids": []
+    },
+    {
+      "id": "la",
+      "name": "直播拆解工作台",
+      "description": "直播间录制与 AI 图文拆解",
+      "trial_limits": {
+        "rooms": 2,
+        "minutes": 60
+      },
+      "default_limits": {
+        "rooms": 6,
+        "minutes": 0
+      },
+      "limit_labels": {
+        "rooms": "最多直播间",
+        "minutes": "累计分钟"
+      },
+      "limit_template": "最多 {rooms} 个直播间 · 累计 {minutes} 分钟",
+      "account_required": true,
+      "legacy_ids": [
+        "live_analyzer",
+        ""
+      ]
+    }
+  ],
+  "key": {
+    "version": 2,
+    "fingerprint": "6073-4DAE-8C35-A9BB",
+    "algorithm": "RSA-2048 / SHA-256",
+    "note": "手机工具载入私钥后会自动比对指纹；指纹不一致说明私钥已轮换。"
+  }
+}
