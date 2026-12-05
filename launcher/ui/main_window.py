@@ -15,6 +15,7 @@ from core import license as lic
 from core import usage as use
 from core import updater
 from core import guard
+from ui.pet import DesktopPet
 from core.config import (
     APP_NAME, APP_VERSION, QR_PATH, CONTACT_HINT, WECHAT_ID,
     APP_DIR, MONITOR_MS, GUARD_MS, FREE_LIMIT,
@@ -182,6 +183,7 @@ class MainWindow(QMainWindow):
         # 引擎退出后启动器是否跟随退出（托盘图标随之消失）
         self._auto_quit_on_engine_exit = False
         self._quit_pending = False
+        self._pet = None  # 独立桌面宠物悬浮窗
         self._build_ui()
         self._build_tray()
         self.refresh()
@@ -333,12 +335,16 @@ class MainWindow(QMainWindow):
         act_auth.triggered.connect(self.show_center)
         act_launch = QAction("启动音乐工具", menu)
         act_launch.triggered.connect(self.start_engine)
+        act_pet = QAction("显示桌面宠物", menu)
+        act_pet.triggered.connect(self.toggle_pet)
+        self._tray_pet_action = act_pet
         act_update = QAction("检查更新", menu)
         act_update.triggered.connect(lambda: self._check_update(manual=True))
         act_quit = QAction("退出", menu)
         act_quit.triggered.connect(self.quit_app)
         menu.addAction(act_auth)
         menu.addAction(act_launch)
+        menu.addAction(act_pet)
         menu.addAction(act_update)
         menu.addSeparator()
         menu.addAction(act_quit)
@@ -427,6 +433,7 @@ class MainWindow(QMainWindow):
             return
         self.log_line("音乐工具已启动。免费额度用尽时会自动提示。")
         self._auto_quit_on_engine_exit = True
+        self._ensure_pet()  # 桌面宠物随音乐工具一起出现
         self.hide()
 
     def _monitor(self):
@@ -565,6 +572,25 @@ class MainWindow(QMainWindow):
             f"安装包已保存：\n{path}\n\n请解压后覆盖安装，原有授权与额度会保留。")
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
+    # ---------- 桌面宠物 ----------
+
+    def _ensure_pet(self):
+        if self._pet is None:
+            self._pet = DesktopPet()
+            self.log_line("桌面宠物已上桌：拖拽抛投、右键换性格、闲置会打盹。")
+        if not self._pet.isVisible():
+            self._pet.show()
+        if self._tray_pet_action:
+            self._tray_pet_action.setText("隐藏桌面宠物")
+
+    def toggle_pet(self):
+        if self._pet is None or not self._pet.isVisible():
+            self._ensure_pet()
+        else:
+            self._pet.hide()
+            if self._tray_pet_action:
+                self._tray_pet_action.setText("显示桌面宠物")
+
     # ---------- 退出 ----------
 
     def _follow_engine_exit(self):
@@ -581,6 +607,12 @@ class MainWindow(QMainWindow):
     def quit_app(self):
         guard.stop_engine(self._proc)
         self._proc = None
+        if self._pet is not None:
+            try:
+                self._pet.close()
+            except Exception:
+                pass
+            self._pet = None
         self.tray.hide()
         from PyQt6.QtWidgets import QApplication
         QApplication.quit()

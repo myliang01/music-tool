@@ -1,10 +1,10 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "released": "2026-12-05",
-  "notes": "1) 托盘授权中心图标由系统「电脑」图标改为音符图标；2) 音乐工具关闭后授权中心自动退出，托盘图标同步消失，不再残留。",
-  "package": "music-tool-v1.4.3.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.3/music-tool-v1.4.3.zip",
+  "notes": "桌面宠物完全重做：由启动器独立悬浮窗实现，不再内嵌于工具页面。拆解自桌面宠物工坊技能——六种性格（暖心/傲娇/毒舌/话痨/高冷/中二）台词随场景变化，可全屏溜达、拖拽抛投落地反弹、闲置自动打盹、点击撒娇冒爱心、气泡对话、右键换性格/换猫/调大小；宠物随软件退出一并关闭。原页面内宠物组件已移除。",
+  "package": "music-tool-v1.4.4.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.4/music-tool-v1.4.4.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.3/music-tool-v1.4.3.zip"
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.4/music-tool-v1.4.4.zip"
   ]
 }
