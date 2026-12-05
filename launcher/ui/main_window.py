@@ -21,6 +21,51 @@ from core.config import (
 )
 
 
+class HintToast(QWidget):
+    """桌面右下角提示卡：不依赖系统通知，点击可打开授权中心，定时消失。"""
+
+    def __init__(self, title, body, on_click=None, duration=9000, parent=None):
+        super().__init__(parent)
+        from PyQt6.QtWidgets import QApplication
+        self._on_click = on_click
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool)
+        self.setFixedWidth(370)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 12)
+        root.setSpacing(6)
+        self.setStyleSheet(
+            "HintToast{background:#fff;border:2px solid #2563eb;"
+            "border-radius:10px;}"
+            "QLabel{color:#1e293b;}")
+
+        head = QLabel(f"🐱 {title}")
+        head.setStyleSheet("font-size:15px;font-weight:700;color:#1d4ed8;")
+        root.addWidget(head)
+
+        text = QLabel(body)
+        text.setWordWrap(True)
+        text.setStyleSheet("font-size:12px;line-height:150%;")
+        root.addWidget(text)
+
+        foot = QLabel("点击此卡片打开授权中心 · 稍后自动消失")
+        foot.setStyleSheet("font-size:11px;color:#64748b;")
+        root.addWidget(foot)
+
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.adjustSize()
+        self.move(screen.right() - self.width() - 24,
+                  screen.bottom() - self.height() - 48)
+        QTimer.singleShot(duration, self.close)
+
+    def mousePressEvent(self, event):
+        if self._on_click:
+            self._on_click()
+        self.close()
+
+
 class UpdateWorker(QThread):
     done = pyqtSignal(tuple)
 
@@ -288,23 +333,23 @@ class MainWindow(QMainWindow):
     # ---------- 启动时的轻量授权提醒 ----------
 
     def _show_startup_hint(self):
-        """试用用户启动后在托盘气泡提示额度与联系作者，不弹窗、不打断使用。"""
+        """试用用户启动后在桌面右下角显示提示卡，不依赖系统通知权限。"""
         info = lic.current()
         if info.get("valid") and not info.get("is_default"):
             return  # 已授权用户不提醒
         s = use.summary(info)
         if s["unlimited"]:
             return
-        title = f"{APP_NAME} · 试用提醒"
         body = (
             f"当前为试用模式：已用 {s['used']} / 免费 {s['limit']} 首，"
             f"剩余 {s['remaining']} 首。\n"
-            "微信扫码联系老陈购买终身授权（20 元），激活后不限量下载。\n"
-            "点击此气泡可打开授权中心。"
+            "微信扫码联系老陈购买终身授权（20 元），激活后不限量下载。"
         )
-        self.tray.showMessage(
-            title, body, QSystemTrayIcon.MessageIcon.Information, 8000)
-        self.log_line("已在托盘提示试用额度与授权方式。")
+        self._toast = HintToast(
+            f"{APP_NAME} · 试用提醒", body,
+            on_click=self.show_center, duration=9000)
+        self._toast.show()
+        self.log_line("已在桌面右下角显示试用额度提示卡。")
 
     def show_center(self):
         self.refresh()

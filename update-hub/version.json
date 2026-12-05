@@ -1,10 +1,10 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "released": "2026-12-05",
-  "notes": "新增启动时托盘气泡授权提醒：试用用户在右下角看到已用/剩余额度与联系作者方式，不弹窗、不打断音乐工具，点击气泡可打开授权中心（已授权用户不提醒）。",
-  "package": "music-tool-v1.4.1.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.1/music-tool-v1.4.1.zip",
+  "notes": "1) 试用提醒改为桌面右下角置顶提示卡，不依赖 Windows 通知权限，点击可打开授权中心；2) 原工具内嵌页面的石蒜模拟器替换为可互动桌面宠物猫：摸头眯眼冒爱心、拖拽弹跳、自动眨眼、尾巴摆动、切换奶糖/芝麻两只猫、亲密度计数。",
+  "package": "music-tool-v1.4.2.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.2/music-tool-v1.4.2.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.1/music-tool-v1.4.1.zip"
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.2/music-tool-v1.4.2.zip"
   ]
 }
