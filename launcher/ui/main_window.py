@@ -366,11 +366,14 @@ class MainWindow(QMainWindow):
                     f"微信号「{WECHAT_ID}」已复制到剪贴板。\n"
                     "扫码或添加微信购买授权后，打开授权中心粘贴授权码激活。")
             elif dlg.choice == "delete":
+                # 点击即执行：删除超限文件并退出，不再弹出二次确认框
                 removed = use.purge_excess()
-                QMessageBox.information(
-                    self, "已关闭并清理",
-                    f"音乐工具已关闭，已删除 {removed} 个超出免费额度的音频文件。")
-                self.quit_app()
+                msg = f"音乐工具已关闭，已自动删除 {removed} 个超出免费额度的音频文件。"
+                self.log_line(msg)
+                self.tray.showMessage(
+                    "已关闭并清理", msg,
+                    QSystemTrayIcon.MessageIcon.Information, 4000)
+                QTimer.singleShot(1200, self.quit_app)
         finally:
             self._quota_shown = False
 
