@@ -380,11 +380,13 @@ class DesktopPet(QWidget):
             bob = int(2 * math.sin(t * 0.09))
         elif self.state == "walk":
             bob = int(3 * abs(math.sin(t * 0.35)))
-        p.translate(w / 2, h / 2 + bob)
+        # 绘制坐标以窗口水平中心为原点（头/耳/眼/胡须均按 ±x 对称设计），
+        # y 保持顶部为 0（头 y=52、身体 y=h-46、阴影 y=h-10）。
+        # 之前先 +w/2 再 -w/2 抵消，原点落在 x=0，导致左半边被裁出窗口。
+        p.translate(w / 2, bob)
         if self.state == "fall":
             p.rotate(min(28, (t % 20) * 2) * (1 if self.facing > 0 else -1))
         p.scale(self.facing, 1)
-        p.translate(-w / 2, -h / 2)
 
         th = self.theme
         body_color = QColor(th["body"])

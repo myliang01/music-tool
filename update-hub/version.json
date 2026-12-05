@@ -1,10 +1,10 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "released": "2026-12-05",
-  "notes": "修复桌面宠物在真实界面下不显示的问题：宠物绘制使用了 PyQt6 中不存在的枚举（PenStyle.RoundCap，正确为 PenCapStyle.RoundCap），导致每次重绘抛异常、启动器崩溃，宠物与提示气泡均无法出现。现已修正，宠物和启动提醒气泡正常显示。",
-  "package": "music-tool-v1.4.5.zip",
-  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.5/music-tool-v1.4.5.zip",
+  "notes": "修复桌面宠物只显示半边脸的问题：绘制坐标系原点被抵消到窗口左上角，导致按 ±x 对称设计的左半边（左眼/左耳/左胡须）画到窗口外被裁掉。现已将原点校正到窗口水平中心，猫脸、身体与尾巴完整显示。",
+  "package": "music-tool-v1.4.6.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.6/music-tool-v1.4.6.zip",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.5/music-tool-v1.4.5.zip"
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.6/music-tool-v1.4.6.zip"
   ]
 }
