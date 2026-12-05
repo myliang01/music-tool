@@ -1,11 +1,18 @@
-"""在线更新检查：读取 exe 同目录 update.json，拉取 version.json 对比版本"""
+"""在线更新：多源探测、状态可见、可直接下载安装包
+
+旧版问题：检查失败静默无提示；只弹出 GitHub 网页，用户拿不到安装包；
+Release 资产中文名被上传工具剥离导致链接 404。
+修复：状态三态返回 + 日志落盘 + 资产使用 ASCII 文件名 + 镜像直链下载。
+"""
 import json
+import time
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit, quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import requests
 
-from .config import APP_VERSION, UPDATE_CONFIG
+from .config import APP_VERSION, LOG_PATH, UPDATE_CONFIG
+from .guard import log
 
 
 def version_tuple(v):
@@ -17,12 +24,12 @@ def version_tuple(v):
 
 DEFAULT_SOURCES = [
     "https://cdn.jsdelivr.net/gh/myliang01/music-tool@main/update-hub",
+    "https://api.github.com/repos/myliang01/music-tool/contents/update-hub",
     "https://raw.githubusercontent.com/myliang01/music-tool/main/update-hub",
 ]
 
 
 def load_base_urls():
-    """返回更新源列表：优先 exe 旁 update.json，其次内置 CDN 源"""
     urls = []
     try:
         data = json.loads(UPDATE_CONFIG.read_text(encoding="utf-8"))
@@ -43,30 +50,99 @@ def load_base_urls():
     return result
 
 
-def _url_for(base, name):
+def _url_for(base, name, cache_bust=False):
     parts = urlsplit(base)
     path = parts.path.rstrip("/") + "/" + quote(name)
-    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+    query = parts.query
+    if cache_bust:
+        query = (query + "&" if query else "") + "t=" + str(int(time.time()))
+    return urlunsplit((parts.scheme, parts.netloc, path, query, parts.fragment))
 
 
-def check_update(timeout=6):
-    """返回新版本 dict 或 None（离线/已是最新静默忽略）
-    依次尝试多个更新源，任一可达即返回；安装包始终指向 GitHub Release。
-    """
+def _decode_contents_api(text):
+    """GitHub Contents API 返回 base64 content 包装，解出原始 JSON。"""
+    import base64
+    data = json.loads(text)
+    if "content" in data and data.get("encoding") == "base64":
+        return json.loads(base64.b64decode(data["content"]).decode("utf-8"))
+    raise ValueError("not a version.json payload")
+
+
+def check_update(timeout=8):
+    """返回 (status, info)：new=发现新版 / latest=已是最新 / failed=全部源失败。"""
+    failures = []
     for base in load_base_urls():
+        url = _url_for(base, "version.json", cache_bust=True)
         try:
-            resp = requests.get(_url_for(base, "version.json"), timeout=timeout)
+            resp = requests.get(
+                url, timeout=timeout,
+                headers={"User-Agent": "laochen-music-updater", "Cache-Control": "no-cache"},
+            )
             resp.raise_for_status()
-            info = resp.json()
-            if version_tuple(info.get("version", "")) <= version_tuple(APP_VERSION):
-                return None
+            text = resp.text
+            info = _decode_contents_api(text) if "api.github.com" in base else json.loads(text)
+            version = str(info.get("version", ""))
+            if not version:
+                raise ValueError("missing version")
+            log(f"更新源可达：{base} -> v{version}")
+
+            if version_tuple(version) <= version_tuple(APP_VERSION):
+                return "latest", None
+
+            # 下载直链：优先 version.json 声明，其次 Release 资产名拼接
             pkg = str(info.get("package", "")).strip()
-            if pkg:
+            direct = str(info.get("download_url", "")).strip()
+            if direct.startswith(("http://", "https://")):
+                info["download_url"] = direct
+            elif pkg:
                 info["download_url"] = (
-                    "https://github.com/myliang01/music-tool/releases/latest")
+                    f"https://github.com/myliang01/music-tool/releases/download/"
+                    f"v{version}/{quote(pkg)}")
             else:
-                info["download_url"] = _url_for(base, "")
-            return info
-        except Exception:
+                info["download_url"] = "https://github.com/myliang01/music-tool/releases/latest"
+            mirrors = info.get("mirrors") or []
+            info["mirrors"] = [m for m in mirrors if str(m).startswith(("http://", "https://"))]
+            return "new", info
+        except Exception as exc:
+            failures.append(f"{base}: {type(exc).__name__} {exc}")
             continue
+    log("更新检查失败：" + " | ".join(failures))
+    return "failed", {"errors": failures}
+
+
+def download_update(info, dest_dir, timeout=120, progress=None):
+    """下载新版安装包；返回本地路径或 None。"""
+    urls = []
+    for u in [info.get("download_url")] + list(info.get("mirrors") or []):
+        if u and u not in urls:
+            urls.append(u)
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for url in urls:
+        name = Path(urlsplit(url).path.rstrip("/")).name or "update.zip"
+        target = dest_dir / name
+        try:
+            log(f"开始下载更新包：{url}")
+            with requests.get(url, stream=True, timeout=(15, timeout),
+                              headers={"User-Agent": "laochen-music-updater"}) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("Content-Length", 0))
+                done = 0
+                with target.open("wb") as f:
+                    for chunk in resp.iter_content(chunk_size=256 * 1024):
+                        if not chunk:
+                            continue
+                        f.write(chunk)
+                        done += len(chunk)
+                        if progress and total:
+                            progress(min(100, int(done * 100 / total)))
+            log(f"下载完成：{target} ({target.stat().st_size} bytes)")
+            return target
+        except Exception as exc:
+            log(f"下载失败 {url}: {type(exc).__name__} {exc}")
+            try:
+                if target.exists():
+                    target.unlink()
+            except Exception:
+                pass
     return None

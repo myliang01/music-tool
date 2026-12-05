@@ -1,40 +1,171 @@
-"""启动器主窗口：授权 / 额度 / 二维码 / 更新 / 启动原工具"""
+"""启动器主窗口：后台守护 + 授权中心 + 额度耗尽处理 + 可见的更新流程"""
 import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QAction, QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QTextEdit, QGroupBox, QMessageBox, QFileDialog,
+    QLineEdit, QTextEdit, QGroupBox, QMessageBox, QDialog, QSystemTrayIcon,
+    QMenu, QStyle,
 )
 
 from core import license as lic
 from core import usage as use
 from core import updater
-from core.config import APP_NAME, APP_VERSION, ENGINE_EXE, QR_PATH, CONTACT_HINT, APP_DIR
+from core import guard
+from core.config import (
+    APP_NAME, APP_VERSION, QR_PATH, CONTACT_HINT, WECHAT_ID,
+    APP_DIR, MONITOR_MS, GUARD_MS, FREE_LIMIT,
+)
 
 
 class UpdateWorker(QThread):
-    done = pyqtSignal(object)
+    done = pyqtSignal(tuple)
 
     def run(self):
-        self.done.emit(updater.check_update())
+        try:
+            self.done.emit(updater.check_update())
+        except Exception as exc:
+            self.done.emit(("failed", {"errors": [str(exc)]}))
+
+
+class DownloadWorker(QThread):
+    progress = pyqtSignal(int)
+    done = pyqtSignal(object)
+
+    def __init__(self, info, parent=None):
+        super().__init__(parent)
+        self.info = info
+
+    def run(self):
+        try:
+            path = updater.download_update(
+                self.info, str(APP_DIR / "updates"), progress=self.progress.emit)
+            self.done.emit(path)
+        except Exception:
+            self.done.emit(None)
+
+
+class QuotaDialog(QDialog):
+    """额度耗尽弹窗：仅「联系作者」与「关闭并删除」两个选项。"""
+
+    def __init__(self, parent, message, used_count):
+        super().__init__(parent)
+        self.choice = None
+        self.setWindowTitle("免费额度已用完")
+        self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        self.setMinimumSize(500, 640)
+        layout = QVBoxLayout(self)
+
+        title = QLabel("🎵 免费下载额度已用完")
+        title.setStyleSheet("font-size:18px;font-weight:700;color:#b91c1c;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(title)
+
+        body = QLabel(message + f"\n\n当前已下载 {used_count} 首，免费上限 {FREE_LIMIT} 首。")
+        body.setWordWrap(True)
+        body.setStyleSheet("font-size:13px;color:#334155;")
+        layout.addWidget(body)
+
+        if QR_PATH.exists():
+            pix = QPixmap(str(QR_PATH)).scaled(
+                165, 165, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation)
+            qr = QLabel()
+            qr.setPixmap(pix)
+            qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(qr)
+
+        tip = QLabel(f"微信扫码联系老陈（微信号：{WECHAT_ID}）")
+        tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tip.setStyleSheet("font-size:12px;color:#475569;")
+        layout.addWidget(tip)
+
+        plan = QGroupBox("授权说明与售后服务")
+        plan_layout = QVBoxLayout(plan)
+        plan_text = QLabel(
+            "• 授权费用 20 元，终身授权，激活后下载不限量\n"
+            "• 免费享受后续版本更新服务\n"
+            "• 使用中的问题或功能建议，可随时微信沟通\n"
+            "• 非重大结构调整与小众功能定制，免费提供\n"
+            "• 特定功能或服务，按实际工程量商议费用")
+        plan_text.setWordWrap(True)
+        plan_text.setStyleSheet(
+            "font-size:12px;color:#1e293b;line-height:150%;padding:2px 4px;")
+        plan_layout.addWidget(plan_text)
+        layout.addWidget(plan)
+
+        row = QHBoxLayout()
+        btn_contact = QPushButton("联系作者购买授权")
+        btn_contact.setStyleSheet(
+            "background:#2563eb;color:white;font-size:14px;font-weight:700;padding:9px;")
+        btn_contact.clicked.connect(self._contact)
+        btn_delete = QPushButton("关闭并删除超限文件")
+        btn_delete.setStyleSheet(
+            "background:#dc2626;color:white;font-size:14px;font-weight:700;padding:9px;")
+        btn_delete.clicked.connect(self._delete)
+        row.addWidget(btn_contact)
+        row.addWidget(btn_delete)
+        layout.addLayout(row)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            return
+        super().keyPressEvent(event)
+
+    def _contact(self):
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(WECHAT_ID)
+        self.choice = "contact"
+        self.accept()
+
+    def _delete(self):
+        self.choice = "delete"
+        self.accept()
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME}  v{APP_VERSION}  ·  老陈出品")
-        self.setMinimumSize(760, 640)
+        self.setMinimumSize(760, 620)
         self._proc = None
         self._update_info = None
+        self._quota_shown = False
         self._build_ui()
+        self._build_tray()
         self.refresh()
-        self._check_update()
+
+    # ---------- 启动流程 ----------
+
+    def bootstrap(self):
+        """启动器入口：隐藏授权界面，直接拉起引擎并进入后台守护。"""
+        guard.prepare_engine()
+        rogues = guard.rogue_pids()
+        if rogues:
+            n = guard.kill_pids(rogues)
+            self.log_line(f"已拦截 {n} 个非启动器拉起的引擎进程。")
+
+        allowed, msg = use.can_download()
+        if allowed:
+            self.start_engine()
+            self.hide()
+        else:
+            self.show()
+            self._show_quota_dialog(msg)
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._monitor)
+        self._timer.start(MONITOR_MS)
+        self._guard_timer = QTimer(self)
+        self._guard_timer.timeout.connect(self._guard_check)
+        self._guard_timer.start(GUARD_MS)
+        QTimer.singleShot(1500, lambda: self._check_update(manual=False))
 
     # ---------- UI ----------
+
     def _build_ui(self):
         root = QWidget()
         self.setCentralWidget(root)
@@ -49,7 +180,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(title)
         layout.addWidget(subtitle)
 
-        # 状态区
         self.lbl_status = QLabel()
         self.lbl_status.setStyleSheet(
             "background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;"
@@ -57,7 +187,6 @@ class MainWindow(QMainWindow):
         self.lbl_status.setWordWrap(True)
         layout.addWidget(self.lbl_status)
 
-        # 授权 + 二维码并排
         row = QHBoxLayout()
         auth = QGroupBox("机器码授权（无账号）")
         auth_layout = QVBoxLayout(auth)
@@ -95,7 +224,7 @@ class MainWindow(QMainWindow):
         else:
             self.qr_label.setText("（二维码图片缺失）")
         qr_layout.addWidget(self.qr_label)
-        qr_tip = QLabel("微信扫码联系老陈\n购买授权 / 技术支持")
+        qr_tip = QLabel(f"微信扫码联系老陈\n微信号：{WECHAT_ID}\n购买授权 / 技术支持")
         qr_tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
         qr_tip.setStyleSheet("font-size:12px;color:#475569;")
         qr_layout.addWidget(qr_tip)
@@ -105,33 +234,67 @@ class MainWindow(QMainWindow):
         row.addWidget(qr_box, 1)
         layout.addLayout(row)
 
-        # 额度说明
         self.lbl_quota = QLabel()
         self.lbl_quota.setWordWrap(True)
         self.lbl_quota.setStyleSheet("font-size:13px;color:#0f172a;")
         layout.addWidget(self.lbl_quota)
 
-        # 日志
         self.log = QTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMaximumHeight(120)
+        self.log.setMaximumHeight(110)
         layout.addWidget(self.log)
 
-        # 启动按钮
+        btn_row2 = QHBoxLayout()
         btn_launch = QPushButton("启动音乐工具")
         btn_launch.setStyleSheet(
-            "background:#2563eb;color:white;font-size:15px;font-weight:700;"
-            "padding:10px;border-radius:8px;")
-        btn_launch.clicked.connect(self.launch_engine)
-        layout.addWidget(btn_launch)
-
+            "background:#2563eb;color:white;font-size:14px;font-weight:700;padding:9px;")
+        btn_launch.clicked.connect(self.start_engine)
         btn_check = QPushButton("检查更新")
-        btn_check.clicked.connect(self._check_update)
-        layout.addWidget(btn_check)
+        btn_check.clicked.connect(lambda: self._check_update(manual=True))
+        btn_row2.addWidget(btn_launch)
+        btn_row2.addWidget(btn_check)
+        layout.addLayout(btn_row2)
 
-    # ---------- 行为 ----------
+    def _build_tray(self):
+        icon = QIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        self.setWindowIcon(icon)
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setToolTip(f"{APP_NAME} · 老陈出品")
+        menu = QMenu()
+        act_auth = QAction("打开授权中心", menu)
+        act_auth.triggered.connect(self.show_center)
+        act_launch = QAction("启动音乐工具", menu)
+        act_launch.triggered.connect(self.start_engine)
+        act_update = QAction("检查更新", menu)
+        act_update.triggered.connect(lambda: self._check_update(manual=True))
+        act_quit = QAction("退出", menu)
+        act_quit.triggered.connect(self.quit_app)
+        menu.addAction(act_auth)
+        menu.addAction(act_launch)
+        menu.addAction(act_update)
+        menu.addSeparator()
+        menu.addAction(act_quit)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self.show_center()
+
+    def show_center(self):
+        self.refresh()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.hide()
+
     def log_line(self, text):
         self.log.append(text)
+        guard.log(text)
 
     def refresh(self):
         info = lic.current()
@@ -144,7 +307,7 @@ class MainWindow(QMainWindow):
             f"{state}\n"
             f"产品：{lic.product_name()}   授权类型：{info.get('label', '')}   "
             f"机器码：{lic.machine_code()}")
-        if s["unlimited"] or s["remaining"] == "∞":
+        if s["unlimited"]:
             self.lbl_quota.setText("🎵 下载额度：不限（全功能）")
         else:
             hint = CONTACT_HINT if s["remaining"] == 0 else "超出后微信扫码联系作者即可购买授权。"
@@ -153,6 +316,64 @@ class MainWindow(QMainWindow):
                 f"剩余 {s['remaining']} 首。{hint}")
         self.machine_edit.setText(lic.machine_code())
 
+    # ---------- 行为 ----------
+
+    def start_engine(self):
+        allowed, msg = use.can_download()
+        if not allowed:
+            self.show_center()
+            self._show_quota_dialog(msg)
+            return
+        if self._proc is not None and self._proc.poll() is None:
+            self.log_line("音乐工具已在运行。")
+            return
+        self._proc, err = guard.spawn_engine()
+        if err:
+            QMessageBox.critical(self, "启动失败", err)
+            return
+        self.log_line("音乐工具已启动。免费额度用尽时会自动提示。")
+        self.hide()
+
+    def _monitor(self):
+        if self._proc is not None and self._proc.poll() is not None:
+            self.log_line("音乐工具已关闭。")
+            self._proc = None
+        if self._proc is not None:
+            allowed, msg = use.can_download()
+            if not allowed:
+                guard.stop_engine(self._proc)
+                self._proc = None
+                self._show_quota_dialog(msg)
+
+    def _guard_check(self):
+        allowed_pid = self._proc.pid if self._proc is not None else None
+        rogues = guard.rogue_pids(allowed_pid)
+        if rogues:
+            n = guard.kill_pids(rogues)
+            self.log_line(f"守护程序终止了 {n} 个绕过启动器的引擎进程。")
+
+    def _show_quota_dialog(self, msg):
+        if self._quota_shown:
+            return
+        self._quota_shown = True
+        try:
+            dlg = QuotaDialog(self, msg, use.used())
+            dlg.exec()
+            if dlg.choice == "contact":
+                self.log_line(f"微信号 {WECHAT_ID} 已复制，请用微信联系作者。")
+                QMessageBox.information(
+                    self, "联系作者",
+                    f"微信号「{WECHAT_ID}」已复制到剪贴板。\n"
+                    "扫码或添加微信购买授权后，打开授权中心粘贴授权码激活。")
+            elif dlg.choice == "delete":
+                removed = use.purge_excess()
+                QMessageBox.information(
+                    self, "已关闭并清理",
+                    f"音乐工具已关闭，已删除 {removed} 个超出免费额度的音频文件。")
+                self.quit_app()
+        finally:
+            self._quota_shown = False
+
     def copy_machine(self):
         from PyQt6.QtWidgets import QApplication
         QApplication.clipboard().setText(lic.machine_code())
@@ -160,8 +381,8 @@ class MainWindow(QMainWindow):
 
     def copy_wechat(self):
         from PyQt6.QtWidgets import QApplication
-        QApplication.clipboard().setText("老陈")
-        self.log_line("微信号「老陈」已复制，请在微信中添加并联系作者。")
+        QApplication.clipboard().setText(WECHAT_ID)
+        self.log_line(f"微信号「{WECHAT_ID}」已复制。")
 
     def activate(self):
         key = self.key_edit.text().strip()
@@ -173,6 +394,8 @@ class MainWindow(QMainWindow):
             use.sync(info)
             QMessageBox.information(self, "激活成功", f"授权已生效：{info.get('label')}")
             self.log_line("授权激活成功：" + info.get("label", ""))
+            self.key_edit.clear()
+            self.start_engine()
         else:
             QMessageBox.warning(self, "激活失败", info.get("reason") or "授权码无效")
             self.log_line("授权激活失败：" + str(info.get("reason", "")))
@@ -181,41 +404,69 @@ class MainWindow(QMainWindow):
     def clear_license(self):
         if QMessageBox.question(self, "确认", "确定清除本机授权码？清除后将回到试用模式。") \
                 == QMessageBox.StandardButton.Yes:
+            guard.stop_engine(self._proc)
+            self._proc = None
             lic.clear()
             self.log_line("已清除授权码。")
             self.refresh()
 
-    def launch_engine(self):
-        if not ENGINE_EXE.exists():
-            QMessageBox.critical(self, "错误", f"找不到主程序：{ENGINE_EXE}")
-            return
-        allowed, msg = use.can_download()
-        if not allowed:
-            QMessageBox.warning(self, "额度已用完", msg)
-            return
-        try:
-            self._proc = subprocess.Popen([str(ENGINE_EXE)], cwd=str(ENGINE_EXE.parent))
-            self.log_line("音乐工具已启动，下载达到免费上限时请购买授权。")
-        except Exception as exc:
-            QMessageBox.critical(self, "启动失败", str(exc))
+    # ---------- 更新 ----------
 
-    def _check_update(self):
-        self.log_line("正在检查更新…")
+    def _check_update(self, manual=False):
+        if manual:
+            self.log_line("正在检查更新…")
         self._worker = UpdateWorker()
-        self._worker.done.connect(self._on_update)
+        self._worker.done.connect(lambda r: self._on_update(r, manual))
         self._worker.start()
 
-    def _on_update(self, info):
-        if not info:
-            self.log_line("当前已是最新版本，或暂时无法连接更新源。")
+    def _on_update(self, result, manual=False):
+        status, info = result
+        if status == "latest":
+            text = f"当前已是最新版本（v{APP_VERSION}）。"
+            self.log_line(text)
+            if manual:
+                QMessageBox.information(self, "检查更新", text)
             return
+        if status == "failed":
+            errors = "\n".join((info or {}).get("errors", [])[:3])
+            text = "更新源均不可达，请检查网络。\n" + errors
+            self.log_line(text)
+            if manual:
+                QMessageBox.warning(self, "检查更新失败", text)
+            return
+
         self._update_info = info
         ver = info.get("version", "")
         notes = info.get("notes", "")
         ret = QMessageBox.information(
-            self, "发现新版本",
-            f"发现新版本 v{ver}\n\n{notes}\n\n点击“打开下载页”获取新版安装包。",
-            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+            self, f"发现新版本 v{ver}",
+            f"{notes}\n\n点击「下载更新包」将安装包保存到电脑，"
+            "随后解压覆盖安装即可。",
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Ok)
         if ret == QMessageBox.StandardButton.Ok:
-            import webbrowser
-            webbrowser.open(info.get("download_url", ""))
+            self._download_update(info)
+
+    def _download_update(self, info):
+        self.log_line("正在下载更新包…")
+        self._dl_worker = DownloadWorker(info, self)
+        self._dl_worker.done.connect(self._on_downloaded)
+        self._dl_worker.start()
+
+    def _on_downloaded(self, path):
+        if not path:
+            QMessageBox.warning(self, "下载失败", "所有下载源均失败，请稍后重试或联系作者。")
+            return
+        QMessageBox.information(
+            self, "下载完成",
+            f"安装包已保存：\n{path}\n\n请解压后覆盖安装，原有授权与额度会保留。")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+
+    # ---------- 退出 ----------
+
+    def quit_app(self):
+        guard.stop_engine(self._proc)
+        self._proc = None
+        self.tray.hide()
+        from PyQt6.QtWidgets import QApplication
+        QApplication.quit()

@@ -1,6 +1,10 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "released": "2026-12-05",
-  "notes": "新增机器码授权体系：未授权免费下载 20 首，授权后不限量；加入作者微信二维码；新增在线更新检查。",
-  "package": "老陈的音乐工具_v1.3.0_授权版.zip"
+  "notes": "1) 启动后授权界面自动关闭，托盘常驻，直接打开音乐工具；2) 免费额度用尽自动弹窗，提供联系作者与关闭删除两个选项；3) 修复更新检查静默失败，支持多源探测与安装包直接下载；4) 修复额度计数目录错误，读取原工具下载目录设置，三副本完整性校验，引擎隐藏与进程守护防绕过。",
+  "package": "music-tool-v1.4.0.zip",
+  "download_url": "https://github.com/myliang01/music-tool/releases/download/v1.4.0/music-tool-v1.4.0.zip",
+  "mirrors": [
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.4.0/music-tool-v1.4.0.zip"
+  ]
 }

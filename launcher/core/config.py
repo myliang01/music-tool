@@ -1,15 +1,17 @@
 """路径与常量配置
 
-启动器为唯一受控入口：原工具 exe 放在 _engine/ 子目录，
-启动器 exe 位于外层，用户看到的只有启动器。
+启动器为唯一受控入口：原工具引擎以无扩展名数据文件隐藏在 _engine/，
+用户无法直接双击运行；启动器复制到临时目录后以进程方式拉起。
 """
+import os
 import sys
 from pathlib import Path
 
 PRODUCT_ID = "mu"
 APP_NAME = "老陈的音乐工具"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 AUTHOR = "老陈"
+WECHAT_ID = "老陈"
 CONTACT_HINT = "免费额度已用完，请微信扫码联系作者购买授权，激活后可不限量下载。"
 
 if getattr(sys, "frozen", False):
@@ -20,10 +22,30 @@ else:
     BASE_DIR = APP_DIR
 
 ENGINE_DIR = APP_DIR / "_engine"
-ENGINE_EXE = ENGINE_DIR / "老陈的音乐工具.exe"
-ENGINE_DATA = ENGINE_DIR / "music-dl" / "data"
+# 引擎本体：交付时为无扩展名数据文件，用户无法直接运行
+ENGINE_EXE = ENGINE_DIR / "engine.dat"
+# 兼容旧版本的可执行文件名（升级时自动改名）
+ENGINE_LEGACY = ENGINE_DIR / "老陈的音乐工具.exe"
+
+# 原工具默认数据目录（实测：exe 同目录 data/，配置库 data/settings.db）
+ENGINE_DATA = ENGINE_DIR / "data"
 DOWNLOAD_DIR = ENGINE_DATA / "downloads"
+SETTINGS_DB = ENGINE_DATA / "settings.db"
+
 QR_PATH = BASE_DIR / "assets" / "wechat_qr.png"
-USAGE_PATH = APP_DIR / "usage.json"
-UPDATE_CONFIG = APP_DIR / "update.json"
 LICENSE_DIR = APP_DIR / ".license"
+
+# 计数三副本：安装目录 + 用户目录 + 注册表式隐藏文件，取最大防删档
+USAGE_PATH = APP_DIR / "usage.json"
+USAGE_MIRROR_DIR = Path(os.environ.get("APPDATA", str(APP_DIR))) / "LaoChenMusic"
+USAGE_MIRROR = USAGE_MIRROR_DIR / "usage.json"
+USAGE_HIDDEN = APP_DIR / ".usage"
+
+UPDATE_CONFIG = APP_DIR / "update.json"
+LOG_PATH = APP_DIR / "launcher.log"
+
+# 监控周期（毫秒）
+MONITOR_MS = 3000
+GUARD_MS = 5000
+# 单用户免费下载上限（与 products.json 中 mu.trial_limits.downloads 保持一致）
+FREE_LIMIT = 20
