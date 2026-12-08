@@ -1,12 +1,12 @@
 {
-  "version": "1.8.1",
-  "released": "2026-12-06",
-  "notes": "榜单封面美化：保留网易云官方封面，叠加光影质感与精致描边、悬停放大动效；按榜单名叠加贴切图标徽章（飙升↑、热歌🔥、新歌✨、原创🖊、古典♪、电音⚡、说唱🎤等）。",
-  "package": "music-tool-v1.8.1.zip",
-  "size": 55916017,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip",
+  "version": "1.8.7",
+  "released": "2026-12-09",
+  "notes": "v1.8.7：彻底关闭引擎自带的上游版本提示弹窗（不再出现「发现新版本 v1.1.9」）；外置歌词悬浮窗启动即悬浮、样式与内置一致并逐字同步；播放器歌词按钮联动显示/隐藏；竖版歌词框收窄居中；修复拖动卡顿与关闭按钮失效。",
+  "package": "music-tool-v1.8.7.zip",
+  "size": 55940797,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.1/music-tool-v1.8.1.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip"
   ]
 }
