@@ -1,12 +1,12 @@
 {
-  "version": "1.8.7",
-  "released": "2026-12-09",
-  "notes": "v1.8.7：彻底关闭引擎自带的上游版本提示弹窗（不再出现「发现新版本 v1.1.9」）；外置歌词悬浮窗启动即悬浮、样式与内置一致并逐字同步；播放器歌词按钮联动显示/隐藏；竖版歌词框收窄居中；修复拖动卡顿与关闭按钮失效。",
-  "package": "music-tool-v1.8.7.zip",
-  "size": 55940797,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip",
+  "version": "1.9.5",
+  "released": "2026-12-11",
+  "notes": "v1.9.5：照酷狗歌词框重做外置歌词并修复最关键的字号 bug——旧代码绘制文字时从未调用 setFont，字形一直用工具条 11px 字体（实测仅 13px），而字宽推进按 56px 度量，导致「字很小、每字空一格、点 +/- 只变间距不变字」。现绘制前强制 setFont，字号真实生效；同时改为酷狗风格：深色描边实心大字、逐字 KTV 高亮（已唱亮白/未唱灰蓝）、交互磨砂面板、中文工具条。",
+  "package": "music-tool-v1.9.5.zip",
+  "size": 55950394,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.5/music-tool-v1.9.5.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.8.7/music-tool-v1.8.7.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.9.5/music-tool-v1.9.5.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.5/music-tool-v1.9.5.zip"
   ]
 }
