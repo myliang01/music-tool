@@ -1,12 +1,12 @@
 {
-  "version": "1.9.7",
+  "version": "1.9.8",
   "released": "2026-12-11",
-  "notes": "v1.9.7：强制统一全部用户的下载文件名为「歌曲名 - 歌手」，旧默认值与自定义模板均无条件覆盖；系统托盘只保留启动器一枚图标，移除引擎自带图标。",
-  "package": "music-tool-v1.9.7.zip",
-  "size": 55959052,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.7/music-tool-v1.9.7.zip",
+  "notes": "v1.9.8：Go 工具链重编引擎，文件名模板无条件统一逻辑与单托盘图标逻辑写入源码；移除外部托盘清理与 JS 强制改写，构建改为动态定位注入槽。",
+  "package": "music-tool-v1.9.8.zip",
+  "size": 56080815,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.8/music-tool-v1.9.8.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.9.7/music-tool-v1.9.7.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.7/music-tool-v1.9.7.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.9.8/music-tool-v1.9.8.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.8/music-tool-v1.9.8.zip"
   ]
 }
