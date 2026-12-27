@@ -1,12 +1,12 @@
 {
-  "version": "1.9.17",
+  "version": "1.9.18",
   "released": "2026-12-27",
-  "notes": "v1.9.17：\n1. 本地音乐歌词随音频导入，播放时实时滚动显示（支持 .lrc/.txt，纯文本自动生成时间轴）；\n2. 软件名称、引擎文件名、进程名、安装目录与版本信息全面中文化（老陈的音乐工具）；\n3. 恢复品牌专属圆形 LOGO 图标（启动器与引擎均接入）；\n4. 授权规范升级：启动强制自检授权，授权撤销后自动清除本地授权并限制启动，输入新授权码可解锁；\n5. 自动更新配置同步支持吊销清单 revoked.json。",
-  "package": "music-tool-v1.9.17.zip",
-  "size": 58744337,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip",
+  "notes": "v1.9.18：启动授权校验弹窗新增「复制机器码」按钮，点击即复制到剪贴板（弹窗保留并提示已复制），方便直接粘贴发送机器码申请授权。",
+  "package": "music-tool-v1.9.18.zip",
+  "size": 58745856,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.18/music-tool-v1.9.18.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.9.18/music-tool-v1.9.18.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.18/music-tool-v1.9.18.zip"
   ]
 }
