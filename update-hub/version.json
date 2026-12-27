@@ -1,12 +1,12 @@
 {
-  "version": "1.9.9",
-  "released": "2026-12-11",
-  "notes": "v1.9.9：恢复「老陈音乐专业版」中文品牌（窗口标题/页面标题/搜索框/关于弹窗）；默认音质恢复 master；修复切歌后歌词卡死；点窗口 X 关闭时询问「保留在托盘/退出」，默认保留在托盘，托盘可唤起窗口。",
-  "package": "music-tool-v1.9.9.zip",
-  "size": 56085931,
-  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.9/music-tool-v1.9.9.zip",
+  "version": "1.9.17",
+  "released": "2026-12-27",
+  "notes": "v1.9.17：\n1. 本地音乐歌词随音频导入，播放时实时滚动显示（支持 .lrc/.txt，纯文本自动生成时间轴）；\n2. 软件名称、引擎文件名、进程名、安装目录与版本信息全面中文化（老陈的音乐工具）；\n3. 恢复品牌专属圆形 LOGO 图标（启动器与引擎均接入）；\n4. 授权规范升级：启动强制自检授权，授权撤销后自动清除本地授权并限制启动，输入新授权码可解锁；\n5. 自动更新配置同步支持吊销清单 revoked.json。",
+  "package": "music-tool-v1.9.17.zip",
+  "size": 58744337,
+  "download_url": "https://ghfast.top/https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip",
   "mirrors": [
-    "https://github.com/myliang01/music-tool/releases/download/v1.9.9/music-tool-v1.9.9.zip",
-    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.9/music-tool-v1.9.9.zip"
+    "https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip",
+    "https://gh-proxy.com/https://github.com/myliang01/music-tool/releases/download/v1.9.17/music-tool-v1.9.17.zip"
   ]
 }
